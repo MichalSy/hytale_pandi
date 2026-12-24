@@ -6,15 +6,19 @@ Eigenständige Mods für Hytale Release 0.8.3. Jedes Thema hat einen eigenen Ord
 
 ![Trampolin mit Panda-Motiv](mods/playground/Common/Icons/ItemsGenerated/Pandi_Trampoline.png)
 
-[ZIP herunterladen](https://github.com/MichalSy/hytale_pandi/releases/download/playground-v1.1.0/Pandi_Playground_Mod.zip) · [Quellordner](mods/playground)
+[Ältere ZIP (1.1.0)](https://github.com/MichalSy/hytale_pandi/releases/download/playground-v1.1.0/Pandi_Playground_Mod.zip) · [Quellordner](mods/playground)
 
-Das erste Spielgerät ist ein flaches Trampolin mit einem Panda in der Mitte. Es belegt ein Feld und ist einen Achtelblock hoch.
+Das erste Spielgerät ist ein flaches Trampolin mit einem Panda in der Mitte. Es belegt ein Feld und ist in Ruhe 1/16 Block hoch.
 
 1. Suche im Kreativinventar nach „Pandi“ oder stelle das Trampolin an der Werkbank unter Tinkering aus 2 Holzstämmen, 4 Fasern und 1 leichtem Leder her.
 2. Lege es auf einen Block mit geschlossener Oberseite. Lass nach oben Platz.
 3. Laufe über den Panda oder lande auf ihm. Die Mitte löst beim Kontakt einen senkrechten Impuls für Spieler aus. Bei erneuter Landung kann das Trampolin wieder auslösen.
 
 Die Kollisionsfläche ist mittig und 0,22 Blöcke breit. Auch der Körper des Spielers hat eine Breite, deshalb kann der Sprung schon kurz vor der Mitte auslösen. Ziele beim Abbauen auf den Panda. Für den ersten Test empfehlen wir den Kreativmodus. Die Mod enthält keinen eigenen Fallschadenschutz.
+
+### Neu in 1.1.1
+
+Die Sprungfläche federt kurz ein, hebt sich bis auf 9/32 Block und schwingt zurück. Der Boden bleibt fest. Beim Landen entfällt der farbige Staub. Die Partikeltexturen haben jetzt die vom Client geforderten 32 × 32 Pixel. Die aktuelle ZIP lässt sich mit `python3 build.py playground` bauen.
 
 ### Neu in 1.1.0
 

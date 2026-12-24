@@ -1,0 +1,6 @@
+{
+  "Particles": {
+    "Hit": "Block_Hit_Dust",
+    "Break": "Block_Break_Dust"
+  }
+}

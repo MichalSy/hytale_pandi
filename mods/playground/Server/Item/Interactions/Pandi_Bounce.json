@@ -5,6 +5,16 @@
   "AdjustVertical": false,
   "WaitForGround": false,
   "Force": 18.5,
+  "Next": {
+    "Type": "ChangeState",
+    "Changes": {"default": "Bounce", "Bounce": "default"},
+    "UpdateBlockState": true,
+    "RunTime": 0.4,
+    "Next": {
+      "Type": "ChangeState",
+      "Changes": {"Bounce": "default"}
+    }
+  },
   "Effects": {
     "WorldSoundEventId": "SFX_Pandi_Bounce",
     "Particles": [{

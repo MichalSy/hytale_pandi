@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import struct
 import tempfile
 import zipfile
 
@@ -21,8 +22,13 @@ output.parent.mkdir(exist_ok=True)
 with zipfile.ZipFile(output, 'w', compression=zipfile.ZIP_DEFLATED) as archive:
     for path in sorted(source.rglob('*')):
         if path.is_file() and not path.name.startswith('.'):
-            if path.suffix in ('.json', '.blockymodel'):
+            if path.suffix in ('.json', '.blockymodel', '.blockyanim', '.particlesystem', '.particlespawner'):
                 json.loads(path.read_text())
+            if path.suffix == '.png' and 'Particles' in path.parts:
+                with path.open('rb') as image:
+                    width, height = struct.unpack('>II', image.read(24)[16:])
+                if min(width, height) < 32 or width % 32 or height % 32:
+                    raise ValueError(f'{path}: Hytale requires particle sizes in multiples of 32')
             archive.write(path, path.relative_to(source))
 print(output)
 if args.install:

@@ -24,11 +24,16 @@
     "HitboxType": "Pandi_Trampoline_Center",
     "Support": {"Down": [{"FaceType": "Full"}]},
     "Gathering": {"Breaking": {"GatherType": "SoftBlocks"}},
-    "BlockParticleSetId": "Dust",
+    "BlockParticleSetId": "Pandi_Trampoline",
     "BlockSoundSetId": "Cloth",
     "PhysicalMaterialId": "Wool",
     "ParticleColor": "#26c4b8",
     "TextureComputedColor": "#227783",
+    "State": {
+      "Definitions": {
+        "Bounce": {"CustomModelAnimation": "Blocks/Pandi/Bounce.blockyanim"}
+      }
+    },
     "Interactions": {
       "CollisionEnter": {
         "Interactions": [{

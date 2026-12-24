@@ -20,14 +20,14 @@ def spark(name, points, colors, count, size, pitch):
     pen = ImageDraw.Draw(sprite)
     for scale, color in zip((1, .74, .44), colors):
         pen.polygon([(round(7.5+x*scale), round(7.5+y*scale)) for x,y in points], fill=color)
-    sprite.save(textures / (name+'.png'))
+    sprite.resize((32,32), Image.Resampling.NEAREST).save(textures / (name+'.png'))
     save(name+'.particlespawner', dict(
         RenderMode='BlendLinear', ParticleRotationInfluence='Billboard',
         LightInfluence=0, LinearFiltering=False, ParticleRotateWithSpawner=False,
         MaxConcurrentParticles=count, TotalParticles=span(count,count),
-        SpawnRate=span(180,180), ParticleLifeSpan=span(.28,.44),
+        SpawnBurst=True, SpawnRate=span(count,count), ParticleLifeSpan=span(.38,.54),
         InitialVelocity=dict(Speed=span(2.1,3.2), Yaw=span(-180,180), Pitch=span(*pitch)),
-        Particle=dict(Texture='Particles/Pandi/'+name+'.png', FrameSize=dict(Width=16,Height=16),
+        Particle=dict(Texture='Particles/Pandi/'+name+'.png', FrameSize=dict(Width=32,Height=32),
                       ScaleRatioConstraint='OneToOne',
                       InitialAnimationFrame=dict(FrameIndex=span(0,0), Scale=dict(X=span(*size)), Opacity=1),
                       Animation={
@@ -38,9 +38,9 @@ def spark(name, points, colors, count, size, pitch):
                       })))
 
 spark('Pandi_Star', [(0,-7.5),(2,-2),(7,0),(2,2),(0,7.5),(-2,2),(-7,0),(-2,-2)],
-      ['#f88921','#ffd64f','#fffde0'], 6, (.36,.55), (27,55))
+      ['#f88921','#ffd64f','#fffde0'], 6, (.29,.40), (27,55))
 spark('Pandi_Fleck', [(0,-7),(4,0),(0,7),(-4,0)],
-      ['#069994','#29efce','#dfffff'], 9, (.18,.31), (14,36))
+      ['#069994','#29efce','#dfffff'], 6, (.13,.21), (14,36))
 save('Pandi_Bounce.particlesystem',dict(BoundingRadius=2,CullDistance=24,Spawners=[
-    dict(SpawnerId=name,FixedRotation=True,PositionOffset=dict(Y=.14),TotalSpawners=1)
+    dict(SpawnerId=name,FixedRotation=True,PositionOffset=dict(Y=.28),TotalSpawners=1)
     for name in ('Pandi_Star','Pandi_Fleck')]))

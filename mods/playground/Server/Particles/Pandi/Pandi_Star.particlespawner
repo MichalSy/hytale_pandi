@@ -9,13 +9,14 @@
     "Min": 6,
     "Max": 6
   },
+  "SpawnBurst": true,
   "SpawnRate": {
-    "Min": 180,
-    "Max": 180
+    "Min": 6,
+    "Max": 6
   },
   "ParticleLifeSpan": {
-    "Min": 0.28,
-    "Max": 0.44
+    "Min": 0.38,
+    "Max": 0.54
   },
   "InitialVelocity": {
     "Speed": {
@@ -34,8 +35,8 @@
   "Particle": {
     "Texture": "Particles/Pandi/Pandi_Star.png",
     "FrameSize": {
-      "Width": 16,
-      "Height": 16
+      "Width": 32,
+      "Height": 32
     },
     "ScaleRatioConstraint": "OneToOne",
     "InitialAnimationFrame": {
@@ -45,8 +46,8 @@
       },
       "Scale": {
         "X": {
-          "Min": 0.36,
-          "Max": 0.55
+          "Min": 0.29,
+          "Max": 0.4
         }
       },
       "Opacity": 1
