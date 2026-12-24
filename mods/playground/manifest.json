@@ -1,0 +1,10 @@
+{
+  "Group": "Pandi",
+  "Name": "Pandi's Playground Mod",
+  "Version": "1.0.0",
+  "Description": "Playground equipment including a floor trampoline",
+  "Authors": [{"Name": "Pandi"}],
+  "Website": "https://github.com/MichalSy/hytale_pandi",
+  "ServerVersion": ">=0.8.3 <0.9.0",
+  "DisabledByDefault": false
+}

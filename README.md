@@ -1,0 +1,48 @@
+# Pandi's Mods
+
+Eigenständige Mods für Hytale Release 0.8.3. Jedes Thema hat einen eigenen Ordner, eine eigene Version und eine separat installierbare ZIP-Datei.
+
+## Pandi's Playground Mod
+
+![Trampolin mit Panda-Motiv](mods/playground/Common/Icons/ItemsGenerated/Pandi_Trampoline.png)
+
+[ZIP herunterladen](https://github.com/MichalSy/hytale_pandi/releases/download/playground-v1.0.0/Pandi_Playground_Mod.zip) · [Quellordner](mods/playground)
+
+Das erste Spielgerät ist ein flaches Trampolin mit einem Panda in der Mitte. Es belegt ein Feld und ist einen Achtelblock hoch.
+
+1. Suche im Kreativinventar nach „Pandi“ oder stelle das Trampolin an der Werkbank unter Tinkering aus 2 Holzstämmen, 4 Fasern und 1 leichtem Leder her.
+2. Lege es auf einen Block mit geschlossener Oberseite. Lass nach oben Platz.
+3. Laufe über den Panda oder lande auf ihm. Die Mitte löst beim Kontakt einen senkrechten Impuls für Spieler aus. Bei erneuter Landung kann das Trampolin wieder auslösen.
+
+Die Kollisionsfläche ist mittig und 0,22 Blöcke breit. Auch der Körper des Spielers hat eine Breite, deshalb kann der Sprung schon kurz vor der Mitte auslösen. Ziele beim Abbauen auf den Panda. Für den ersten Test empfehlen wir den Kreativmodus. Die Mod enthält keinen eigenen Fallschadenschutz.
+
+## Installation und Updates
+
+Kopiere die ZIP ungeöffnet in den globalen Ordner `UserData/Mods`. Starte Hytale neu und aktiviere **Pandi's Playground Mod** in den Mod-Einstellungen der gewünschten Welt.
+
+- Linux mit Flatpak verwendet `~/.var/app/com.hypixel.HytaleLauncher/data/Hytale/UserData/Mods`.
+- Windows verwendet `%APPDATA%\Hytale\UserData\Mods`.
+
+Der [globale Mod-Ordner](https://docs.hytale.com/creating-content/asset-packs/) liegt außerhalb der aktualisierten Spielinstallation. Ersetze bei einem Mod-Update die gleichnamige ZIP. Lege keine zweite Kopie im Weltordner an. Sichere Welten vor Versionswechseln. Die Dateien bleiben bei normalen Spielupdates erhalten, die Kompatibilität kann sich ändern.
+
+## Entwicklung
+
+Für neue Themen unter `mods/<thema>/` ein eigenes Pack mit `manifest.json` und dem Namen `Pandi's <Thema> Mod` erstellen. Zusammengehörige Gegenstände teilen sich ein Pack. Die IDs und Dateinamen veröffentlichter Inhalte beibehalten.
+
+Aus dem Projektordner mit Python 3 bauen und optional lokal installieren. Für andere Installationspfade die Umgebungsvariable `HYTALE_HOME` auf den Ordner mit `UserData` und `install` setzen.
+
+```sh
+python3 build.py playground
+python3 build.py playground --install
+```
+
+Das fertige Pack liegt in `dist/`. Die Grafik ist enthalten. Nur zum erneuten Erzeugen des Modells und der Texturen wird Pillow für `python3 tools/trampoline.py` benötigt.
+
+Die folgenden Prüfungen benötigen Java 25 und den lokal installierten Release-Server. Sie verwenden ein temporäres Verzeichnis ohne vorhandene Spielstände. Beim Starttest im Log auf die Zeilen „Loaded pack“ und „Hytale Server Booted“ achten.
+
+```sh
+python3 tools/validate.py dist/Pandi_Playground_Mod.zip --boot
+python3 tools/validate.py dist/Pandi_Playground_Mod.zip
+```
+
+Zum Testen im Spiel die Kante streifen, über die Mitte laufen, von oben auf die Mitte fallen und anschließend seitlich abspringen. Auch Abbau und erneutes Platzieren prüfen.

@@ -1,0 +1,41 @@
+{
+  "TranslationProperties": {"Name": "server.items.Pandi_Trampoline.name"},
+  "Icon": "Icons/ItemsGenerated/Pandi_Trampoline.png",
+  "Categories": ["Blocks.Deco"],
+  "PlayerAnimationsId": "Block",
+  "Interactions": {"Primary": "Block_Primary", "Secondary": "Block_Secondary"},
+  "Recipe": {
+    "TimeSeconds": 1,
+    "Input": [
+      {"ResourceTypeId": "Wood_Trunk", "Quantity": 2},
+      {"ItemId": "Ingredient_Fibre", "Quantity": 4},
+      {"ItemId": "Ingredient_Leather_Light", "Quantity": 1}
+    ],
+    "BenchRequirement": [
+      {"Id": "Workbench", "Type": "Crafting", "Categories": ["Workbench_Tinkering"]}
+    ]
+  },
+  "BlockType": {
+    "Material": "Solid",
+    "DrawType": "Model",
+    "Opacity": "Transparent",
+    "CustomModel": "Blocks/Pandi/Trampoline.blockymodel",
+    "CustomModelTexture": [{"Texture": "Blocks/Pandi/Trampoline.png", "Weight": 1}],
+    "HitboxType": "Pandi_Trampoline_Center",
+    "Support": {"Down": [{"FaceType": "Full"}]},
+    "Gathering": {"Breaking": {"GatherType": "SoftBlocks"}},
+    "BlockParticleSetId": "Dust",
+    "BlockSoundSetId": "Cloth",
+    "PhysicalMaterialId": "Wool",
+    "ParticleColor": "#26c4b8",
+    "TextureComputedColor": "#227783",
+    "BlockEntity": {
+      "Components": {
+        "LaunchPad": {"VelocityX": 0, "VelocityY": 16, "VelocityZ": 0, "PlayersOnly": true}
+      }
+    },
+    "Interactions": {
+      "CollisionEnter": {"Interactions": [{"Type": "LaunchPad"}]}
+    }
+  }
+}
