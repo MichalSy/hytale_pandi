@@ -1,0 +1,22 @@
+{
+  "BoundingRadius": 2,
+  "CullDistance": 24,
+  "Spawners": [
+    {
+      "SpawnerId": "Pandi_Star",
+      "FixedRotation": true,
+      "PositionOffset": {
+        "Y": 0.14
+      },
+      "TotalSpawners": 1
+    },
+    {
+      "SpawnerId": "Pandi_Fleck",
+      "FixedRotation": true,
+      "PositionOffset": {
+        "Y": 0.14
+      },
+      "TotalSpawners": 1
+    }
+  ]
+}

@@ -1,0 +1,87 @@
+{
+  "RenderMode": "BlendLinear",
+  "ParticleRotationInfluence": "Billboard",
+  "LightInfluence": 0,
+  "LinearFiltering": false,
+  "ParticleRotateWithSpawner": false,
+  "MaxConcurrentParticles": 9,
+  "TotalParticles": {
+    "Min": 9,
+    "Max": 9
+  },
+  "SpawnRate": {
+    "Min": 180,
+    "Max": 180
+  },
+  "ParticleLifeSpan": {
+    "Min": 0.28,
+    "Max": 0.44
+  },
+  "InitialVelocity": {
+    "Speed": {
+      "Min": 2.1,
+      "Max": 3.2
+    },
+    "Yaw": {
+      "Min": -180,
+      "Max": 180
+    },
+    "Pitch": {
+      "Min": 14,
+      "Max": 36
+    }
+  },
+  "Particle": {
+    "Texture": "Particles/Pandi/Pandi_Fleck.png",
+    "FrameSize": {
+      "Width": 16,
+      "Height": 16
+    },
+    "ScaleRatioConstraint": "OneToOne",
+    "InitialAnimationFrame": {
+      "FrameIndex": {
+        "Min": 0,
+        "Max": 0
+      },
+      "Scale": {
+        "X": {
+          "Min": 0.18,
+          "Max": 0.31
+        }
+      },
+      "Opacity": 1
+    },
+    "Animation": {
+      "0": {
+        "Scale": {
+          "X": {
+            "Min": 0.35,
+            "Max": 0.35
+          }
+        },
+        "Opacity": 1
+      },
+      "20": {
+        "Scale": {
+          "X": {
+            "Min": 1,
+            "Max": 1
+          }
+        },
+        "Opacity": 1
+      },
+      "65": {
+        "Opacity": 1
+      },
+      "100": {
+        "Scale": {
+          "X": {
+            "Min": 0.08,
+            "Max": 0.08
+          }
+        },
+        "Opacity": 0
+      }
+    }
+  }
+}

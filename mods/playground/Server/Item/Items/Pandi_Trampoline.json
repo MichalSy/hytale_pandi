@@ -29,13 +29,19 @@
     "PhysicalMaterialId": "Wool",
     "ParticleColor": "#26c4b8",
     "TextureComputedColor": "#227783",
-    "BlockEntity": {
-      "Components": {
-        "LaunchPad": {"VelocityX": 0, "VelocityY": 16, "VelocityZ": 0, "PlayersOnly": true}
-      }
-    },
     "Interactions": {
-      "CollisionEnter": {"Interactions": [{"Type": "LaunchPad"}]}
+      "CollisionEnter": {
+        "Interactions": [{
+          "Type": "Condition",
+          "RequiredGameMode": "Adventure",
+          "Failed": "Pandi_Bounce",
+          "Next": {
+            "Type": "Condition",
+            "RequiredGameMode": "Creative",
+            "Failed": "Pandi_Bounce"
+          }
+        }]
+      }
     }
   }
 }

@@ -1,0 +1,87 @@
+{
+  "RenderMode": "BlendLinear",
+  "ParticleRotationInfluence": "Billboard",
+  "LightInfluence": 0,
+  "LinearFiltering": false,
+  "ParticleRotateWithSpawner": false,
+  "MaxConcurrentParticles": 6,
+  "TotalParticles": {
+    "Min": 6,
+    "Max": 6
+  },
+  "SpawnRate": {
+    "Min": 180,
+    "Max": 180
+  },
+  "ParticleLifeSpan": {
+    "Min": 0.28,
+    "Max": 0.44
+  },
+  "InitialVelocity": {
+    "Speed": {
+      "Min": 2.1,
+      "Max": 3.2
+    },
+    "Yaw": {
+      "Min": -180,
+      "Max": 180
+    },
+    "Pitch": {
+      "Min": 27,
+      "Max": 55
+    }
+  },
+  "Particle": {
+    "Texture": "Particles/Pandi/Pandi_Star.png",
+    "FrameSize": {
+      "Width": 16,
+      "Height": 16
+    },
+    "ScaleRatioConstraint": "OneToOne",
+    "InitialAnimationFrame": {
+      "FrameIndex": {
+        "Min": 0,
+        "Max": 0
+      },
+      "Scale": {
+        "X": {
+          "Min": 0.36,
+          "Max": 0.55
+        }
+      },
+      "Opacity": 1
+    },
+    "Animation": {
+      "0": {
+        "Scale": {
+          "X": {
+            "Min": 0.35,
+            "Max": 0.35
+          }
+        },
+        "Opacity": 1
+      },
+      "20": {
+        "Scale": {
+          "X": {
+            "Min": 1,
+            "Max": 1
+          }
+        },
+        "Opacity": 1
+      },
+      "65": {
+        "Opacity": 1
+      },
+      "100": {
+        "Scale": {
+          "X": {
+            "Min": 0.08,
+            "Max": 0.08
+          }
+        },
+        "Opacity": 0
+      }
+    }
+  }
+}

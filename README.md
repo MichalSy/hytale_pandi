@@ -6,7 +6,7 @@ Eigenständige Mods für Hytale Release 0.8.3. Jedes Thema hat einen eigenen Ord
 
 ![Trampolin mit Panda-Motiv](mods/playground/Common/Icons/ItemsGenerated/Pandi_Trampoline.png)
 
-[ZIP herunterladen](https://github.com/MichalSy/hytale_pandi/releases/download/playground-v1.0.0/Pandi_Playground_Mod.zip) · [Quellordner](mods/playground)
+[ZIP herunterladen](https://github.com/MichalSy/hytale_pandi/releases/download/playground-v1.1.0/Pandi_Playground_Mod.zip) · [Quellordner](mods/playground)
 
 Das erste Spielgerät ist ein flaches Trampolin mit einem Panda in der Mitte. Es belegt ein Feld und ist einen Achtelblock hoch.
 
@@ -15,6 +15,10 @@ Das erste Spielgerät ist ein flaches Trampolin mit einem Panda in der Mitte. Es
 3. Laufe über den Panda oder lande auf ihm. Die Mitte löst beim Kontakt einen senkrechten Impuls für Spieler aus. Bei erneuter Landung kann das Trampolin wieder auslösen.
 
 Die Kollisionsfläche ist mittig und 0,22 Blöcke breit. Auch der Körper des Spielers hat eine Breite, deshalb kann der Sprung schon kurz vor der Mitte auslösen. Ziele beim Abbauen auf den Panda. Für den ersten Test empfehlen wir den Kreativmodus. Die Mod enthält keinen eigenen Fallschadenschutz.
+
+### Neu in 1.1.0
+
+Der Absprung ist kräftiger. Goldene Sterne und türkise Funken steigen vom Trampolin auf. Ein kurzer, mit ElevenLabs erzeugter Federklang variiert leicht in der Tonhöhe. Der Wassereffekt entfällt.
 
 ## Installation und Updates
 
@@ -36,7 +40,7 @@ python3 build.py playground
 python3 build.py playground --install
 ```
 
-Das fertige Pack liegt in `dist/`. Die Grafik ist enthalten. Nur zum erneuten Erzeugen des Modells und der Texturen wird Pillow für `python3 tools/trampoline.py` benötigt.
+Das fertige Pack liegt in `dist/`. Die Grafik ist enthalten. Nur zum erneuten Erzeugen des Modells und der Texturen wird Pillow für `python3 tools/trampoline.py` und `python3 tools/sparks.py` benötigt.
 
 Die folgenden Prüfungen benötigen Java 25 und den lokal installierten Release-Server. Sie verwenden ein temporäres Verzeichnis ohne vorhandene Spielstände. Beim Starttest im Log auf die Zeilen „Loaded pack“ und „Hytale Server Booted“ achten.
 
@@ -46,3 +50,7 @@ python3 tools/validate.py dist/Pandi_Playground_Mod.zip
 ```
 
 Zum Testen im Spiel die Kante streifen, über die Mitte laufen, von oben auf die Mitte fallen und anschließend seitlich abspringen. Auch Abbau und erneutes Platzieren prüfen.
+
+### Sprungmechanik für 0.8.3
+
+Die Kollision nutzt zwei Spielmodusprüfungen. In Hytale 0.8.3 überspringen beide Prüfungen den Modusvergleich bei Nichtspielern. Ein Spieler verfehlt genau eine der beiden Bedingungen und löst über deren `Failed`-Zweig die gemeinsame Interaktion `Pandi_Bounce` aus. So bleiben Tiere am Boden. Die Interaktion setzt die Geschwindigkeit direkt und löst einmalig Klang und Partikel aus. Die eingebaute LaunchPad-Interaktion würde zusätzlich immer den Wassereffekt abspielen.

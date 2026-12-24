@@ -1,0 +1,9 @@
+{
+  "Parent": "SFX_Attn_Moderate",
+  "MaxInstance": 4,
+  "Volume": -4,
+  "Layers": [{
+    "Files": ["Sounds/Pandi/Bounce.ogg"],
+    "RandomSettings": {"MinPitch": -0.5, "MaxPitch": 0.6}
+  }]
+}
