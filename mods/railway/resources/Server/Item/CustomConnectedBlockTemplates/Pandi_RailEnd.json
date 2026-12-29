@@ -1,0 +1,15 @@
+{
+  "DontUpdateAfterInitialPlacement": true,
+  "ConnectsToOtherMaterials": true,
+  "DefaultShape": "RailEnd",
+  "Shapes": {
+    "RailEnd": {
+      "FaceTags": {
+        "South": [
+          "RailConnection"
+        ]
+      },
+      "PatternsToMatchAnyOf": []
+    }
+  }
+}

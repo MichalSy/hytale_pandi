@@ -1,6 +1,14 @@
 # Pandi's Mods
 
-Eigenständige Mods für Hytale Release 0.8.3. Jedes Thema hat einen eigenen Ordner, eine eigene Version und eine separat installierbare ZIP-Datei.
+Eigenständige Mods für Hytale Release 0.8.3. Jedes Thema hat einen eigenen Ordner, eine eigene Version und eine separat installierbare Datei.
+
+## Pandi's Railway Mod
+
+![Steigungsschiene, T-Weiche und Prellbock aus der Blender-Datei](mods/railway/art/Railway.png)
+
+[Anleitung und Quellcode](mods/railway) · [Blender-Modell](mods/railway/art/Railway.blend)
+
+Stelle die normalen Loren direkt hintereinander auf die Schienen und steige in Fahrtrichtung ein. Der erste Fahrer steuert den ganzen Zug. Schau vor einer Weiche in die gewünschte Richtung oder wähle sie mit `/zug links` oder `/zug rechts` vor. Am Ende des Gleises bleibt der Zug stehen. Die neuen Schienenteile findest du an der Werkbank unter **Tüfteln**.
 
 ## Pandi's Playground Mod
 
@@ -26,12 +34,12 @@ Der Absprung ist kräftiger. Goldene Sterne und türkise Funken steigen vom Tram
 
 ## Installation und Updates
 
-Kopiere die ZIP ungeöffnet in den globalen Ordner `UserData/Mods`. Starte Hytale neu und aktiviere **Pandi's Playground Mod** in den Mod-Einstellungen der gewünschten Welt.
+Kopiere die JAR für Railway oder die ZIP für Playground ungeöffnet in den globalen Ordner `UserData/Mods`. Starte Hytale neu und aktiviere die gewünschte Mod in den Einstellungen der Welt.
 
 - Linux mit Flatpak verwendet `~/.var/app/com.hypixel.HytaleLauncher/data/Hytale/UserData/Mods`.
 - Windows verwendet `%APPDATA%\Hytale\UserData\Mods`.
 
-Der [globale Mod-Ordner](https://docs.hytale.com/creating-content/asset-packs/) liegt außerhalb der aktualisierten Spielinstallation. Ersetze bei einem Mod-Update die gleichnamige ZIP. Lege keine zweite Kopie im Weltordner an. Sichere Welten vor Versionswechseln. Die Dateien bleiben bei normalen Spielupdates erhalten, die Kompatibilität kann sich ändern.
+Der [globale Mod-Ordner](https://docs.hytale.com/creating-content/asset-packs/) liegt außerhalb der aktualisierten Spielinstallation. Ersetze bei einem Mod-Update die gleichnamige Datei. Lege keine zweite Kopie im Weltordner an. Sichere Welten vor Versionswechseln. Die Dateien bleiben bei normalen Spielupdates erhalten, die Kompatibilität kann sich ändern.
 
 ## Entwicklung
 
@@ -42,9 +50,10 @@ Aus dem Projektordner mit Python 3 bauen und optional lokal installieren. Für a
 ```sh
 python3 build.py playground
 python3 build.py playground --install
+python3 build.py railway --test --install
 ```
 
-Das fertige Pack liegt in `dist/`. Die Grafik ist enthalten. Nur zum erneuten Erzeugen des Modells und der Texturen wird Pillow für `python3 tools/trampoline.py` und `python3 tools/sparks.py` benötigt.
+Die fertigen Dateien liegen in `dist/`. Für Railway sind ein JDK 25 und der lokal installierte Hytale-Server 0.8.3 erforderlich. Die Grafik ist enthalten. Nur zum erneuten Erzeugen des Modells und der Texturen wird Pillow für `python3 tools/trampoline.py` und `python3 tools/sparks.py` benötigt.
 
 Die folgenden Prüfungen benötigen Java 25 und den lokal installierten Release-Server. Sie verwenden ein temporäres Verzeichnis ohne vorhandene Spielstände. Beim Starttest im Log auf die Zeilen „Loaded pack“ und „Hytale Server Booted“ achten.
 

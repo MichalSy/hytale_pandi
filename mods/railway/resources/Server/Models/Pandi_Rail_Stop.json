@@ -1,0 +1,11 @@
+{
+  "Model": "Items/PandiRailway/Stop.blockymodel",
+  "Texture": "Items/PandiRailway/Stop.png",
+  "EyeHeight": 0.3,
+  "MinScale": 1,
+  "MaxScale": 1,
+  "HitBox": {
+    "Min": {"X": -0.5, "Y": 0.1, "Z": -0.5},
+    "Max": {"X": 0.5, "Y": 0.6, "Z": 0.5}
+  }
+}

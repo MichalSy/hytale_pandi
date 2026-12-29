@@ -1,0 +1,6 @@
+items.Pandi_Rail_Slope.name = Pandis Steigungsschiene
+items.Pandi_Rail_Slope.description = Verbindet Gleise mit einem Block Höhenunterschied. Auf den unteren Block setzen und das hohe Ende bergauf ausrichten.
+items.Pandi_Rail_Switch.name = Pandis T-Weiche
+items.Pandi_Rail_Switch.description = Die drei Ausgänge durch Drehen ausrichten. Der Fahrer wählt den Weg.
+items.Pandi_Rail_Buffer.name = Pandis Prellbock
+items.Pandi_Rail_Buffer.description = Das offene Ende zum ankommenden Zug ausrichten.

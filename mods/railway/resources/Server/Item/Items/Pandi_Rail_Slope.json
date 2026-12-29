@@ -1,0 +1,121 @@
+{
+  "TranslationProperties": {
+    "Name": "server.items.Pandi_Rail_Slope.name",
+    "Description": "server.items.Pandi_Rail_Slope.description"
+  },
+  "Icon": "Icons/ItemsGenerated/Pandi_Rail_Slope.png",
+  "Categories": [
+    "Blocks.Deco"
+  ],
+  "Tags": {
+    "Type": [
+      "Rail"
+    ]
+  },
+  "Interactions": {
+    "Primary": "Block_Primary",
+    "Secondary": "Block_Secondary"
+  },
+  "Recipe": {
+    "TimeSeconds": 0.5,
+    "Input": [
+      {
+        "ItemId": "Rail",
+        "Quantity": 1
+      }
+    ],
+    "OutputQuantity": 1,
+    "BenchRequirement": [
+      {
+        "Id": "Workbench",
+        "Type": "Crafting",
+        "Categories": [
+          "Workbench_Tinkering"
+        ]
+      }
+    ]
+  },
+  "BlockType": {
+    "DrawType": "Model",
+    "CustomModel": "Blocks/PandiRailway/Slope.blockymodel",
+    "CustomModelTexture": [
+      {
+        "Texture": "Blocks/PandiRailway/Metalwork.png",
+        "Weight": 1
+      }
+    ],
+    "Opacity": "Transparent",
+    "Material": "Solid",
+    "VariantRotation": "NESW",
+    "HitboxType": "Stairs",
+    "BlockParticleSetId": "Metal",
+    "BlockSoundSetId": "Metal",
+    "PhysicalMaterialId": "Metal",
+    "Gathering": {
+      "Breaking": {
+        "GatherType": "SoftBlocks"
+      }
+    },
+    "Support": {
+      "Down": [
+        {
+          "FaceType": "Full"
+        }
+      ]
+    },
+    "Supporting": {
+      "South": [
+        {
+          "FaceType": "Rail"
+        }
+      ],
+      "DownSouth": [
+        {
+          "FaceType": "Rail"
+        }
+      ],
+      "UpNorth": [
+        {
+          "FaceType": "Rail"
+        }
+      ]
+    },
+    "Rail": {
+      "Points": [
+        {
+          "Point": {
+            "X": 0.5,
+            "Y": 1.1,
+            "Z": 0
+          },
+          "Normal": {
+            "X": 0,
+            "Y": 1,
+            "Z": 1
+          }
+        },
+        {
+          "Point": {
+            "X": 0.5,
+            "Y": 0.1,
+            "Z": 1
+          },
+          "Normal": {
+            "X": 0,
+            "Y": 1,
+            "Z": 1
+          }
+        }
+      ]
+    },
+    "ConnectedBlockRuleSet": {
+      "Type": "CustomTemplate",
+      "TemplateShapeAssetId": "Pandi_RailEnd",
+      "TemplateShapeBlockPatterns": {
+        "RailEnd": "Pandi_Rail_Slope"
+      }
+    }
+  },
+  "PlayerAnimationsId": "Item",
+  "ItemSoundSetId": "ISS_Items_Metal"
+}
