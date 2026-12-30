@@ -40,6 +40,8 @@ final class RiderPose {
             if (!rider.isValid()) return true;
             if (passengers.contains(rider)) return false;
             var seat = entry.getValue();
+            var player = store.getComponent(rider,PlayerRef.getComponentType());
+            if (seat.playing && player != null) RideCamera.exit(rider,player);
             var network = store.getComponent(rider,NetworkId.getComponentType());
             if (seat.playing && network != null) {
                 send(store,rider,network.getId(),false);
@@ -59,6 +61,9 @@ final class RiderPose {
             var network = store.getComponent(rider,NetworkId.getComponentType());
             if (network == null) continue;
             if (!seat.playing) {
+                var player = store.getComponent(rider,PlayerRef.getComponentType());
+                if (player == null) continue;
+                RideCamera.enter(player);
                 send(store,rider,network.getId(),true);
                 seat.playing = true;
             }

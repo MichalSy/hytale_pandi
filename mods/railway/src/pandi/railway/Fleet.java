@@ -32,11 +32,13 @@ final class Fleet implements Resource<EntityStore> {
     private static final class Run {
         final Train train;
         final List<Ref<EntityStore>> cars;
+        final TrainAudio audio;
         Ref<EntityStore> driver;
 
         Run(Train train, List<Ref<EntityStore>> cars, Ref<EntityStore> driver) {
             this.train = train;
             this.cars = cars;
+            this.audio = new TrainAudio(cars.get(cars.size()/2));
             this.driver = driver;
         }
 
@@ -207,8 +209,11 @@ final class Fleet implements Resource<EntityStore> {
             wheels.retain(known);
         }
         // Keep existing formations when riders get off. Re-evaluate newly placed pairs.
-        runs.removeIf(run -> !known.containsAll(run.cars) ||
-            (changed && run.driver == null && !run.departed));
+        runs.removeIf(run -> {
+            boolean remove = !known.containsAll(run.cars) || (changed && run.driver == null && !run.departed);
+            if (remove) run.audio.stop(store);
+            return remove;
+        });
         if (riders.isEmpty() && !changed && runs.isEmpty()) return;
         var map = new WorldTrack(store.getExternalData().getWorld().getChunkStore());
         var parked = new HashMap<Cell, Ref<EntityStore>>();
@@ -284,6 +289,7 @@ final class Fleet implements Resource<EntityStore> {
                 if (run.driver != null && train.state()!=Train.State.BROKEN)
                     tell(store,run.driver,"Gleis unterbrochen. Prüfe die Schienen und nutze /zug start.");
                 train.broken();
+                run.audio.stop(store);
                 continue;
             }
             run.passengers(riders);
@@ -301,7 +307,9 @@ final class Fleet implements Resource<EntityStore> {
                     }
                 }
             }
-            if (train.throttle(keys == null ? 0 : keys.pedal(),dt))
+            double previousSpeed = train.speed();
+            int pedal = keys == null ? 0 : keys.pedal();
+            if (train.throttle(pedal,dt))
                 run.reverseOrder();
             // Reserve both sides of moving trains' edges, excluding this train's
             // own route. A rail in its history can now contain a parked cart.
@@ -312,7 +320,11 @@ final class Fleet implements Resource<EntityStore> {
             }
             var traffic = new Traffic(run,map,parked,carts,atRest);
             var state = train.tick(dt,map,turn,occupied,traffic);
-            if (state == Train.State.COUPLED) traffic.couple();
+            if (state == Train.State.COUPLED) {
+                if (traffic.dock.group != null) traffic.dock.group.audio.stop(store);
+                traffic.couple();
+            }
+            run.audio.update(store,dt,previousSpeed,train.speed(),pedal);
             if (state == Train.State.RUNNING) atRest.removeAll(run.cars);
             else atRest.addAll(run.cars);
             run.departed |= state == Train.State.RUNNING || state == Train.State.BLOCKED
@@ -341,7 +353,9 @@ final class Fleet implements Resource<EntityStore> {
                 var rider = riders.get(car);
                 if (rider == null) continue;
                 var passenger = store.getComponent(rider.rider(), TransformComponent.getComponentType());
-                if (passenger != null) passenger.setPosition(transform.getPosition());
+                if (passenger == null) continue;
+                if (seated.contains(rider.rider())) RideCamera.align(passenger,pose);
+                else passenger.setPosition(transform.getPosition());
             }
         }
     }

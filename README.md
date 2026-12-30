@@ -12,6 +12,8 @@ Baue die ganze Strecke mit der **normalen Schiene**. An der Werkbank unter **Tü
 
 Steige mit **F** ein. Schau im Stand in die gewünschte Fahrtrichtung, halte **W** zum Beschleunigen und lass zum Ausrollen los. Die Lore dreht sich beim Einstieg und beim Richtungswechsel nicht um. Erst nach einem Halt entscheidet ein neuer Druck auf **W** wieder anhand der Blickrichtung. **S** bremst und fährt bei längerem Halten rückwärts. Halte an der Weiche **A** für links oder **D** für rechts. Am Gleisende hält der Zug. Beim Auffahren auf eine stehende Lore hält er an und kuppelt sie automatisch an. Drücke **W** oder **S** erneut, um gemeinsam weiterzufahren.
 
+Die Ego-Kamera sitzt mittig in der Lore und glättet die Blickdrehung. Das Rollgeräusch passt sich dem Tempo an. Beim Beschleunigen und Bremsen kommen eigene Geräusche hinzu.
+
 ## Pandi's Playground Mod
 
 ![Trampolin mit Panda-Motiv](mods/playground/Common/Icons/ItemsGenerated/Pandi_Trampoline.png)

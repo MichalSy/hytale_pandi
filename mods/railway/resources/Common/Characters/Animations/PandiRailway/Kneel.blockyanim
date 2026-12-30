@@ -4,7 +4,26 @@
   "holdLastKeyframe": true,
   "nodeAnimations": {
     "L-Thigh": {
-      "position": [],
+      "position": [
+        {
+          "time": 0,
+          "delta": {
+            "x": 0,
+            "y": 0,
+            "z": -9
+          },
+          "interpolationType": "linear"
+        },
+        {
+          "time": 2,
+          "delta": {
+            "x": 0,
+            "y": 0,
+            "z": -9
+          },
+          "interpolationType": "linear"
+        }
+      ],
       "orientation": [
         {
           "time": 0,
@@ -107,7 +126,26 @@
       "shapeUvOffset": []
     },
     "R-Thigh": {
-      "position": [],
+      "position": [
+        {
+          "time": 0,
+          "delta": {
+            "x": 0,
+            "y": 0,
+            "z": -9
+          },
+          "interpolationType": "linear"
+        },
+        {
+          "time": 2,
+          "delta": {
+            "x": 0,
+            "y": 0,
+            "z": -9
+          },
+          "interpolationType": "linear"
+        }
+      ],
       "orientation": [
         {
           "time": 0,

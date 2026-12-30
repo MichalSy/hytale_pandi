@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Set;
 
 import pandi.railway.Track.Cell;
+import pandi.railway.TrainAudio.Cue;
 import static pandi.railway.Track.Dir.*;
 
 public class Tests {
@@ -442,7 +443,28 @@ public class Tests {
         }
     }
 
+    static void accelerationSounds() {
+        for (int direction : List.of(1,-1)) {
+            var cues = new TrainAudio.Cues();
+            assert cues.tick(.05,0,0,direction) == Cue.NONE; // Holding a pedal against the buffer.
+            assert cues.tick(.05,0,.125,direction) == Cue.PULL;
+            assert cues.tick(.05,.125,.25,direction) == Cue.NONE;
+            assert cues.tick(.05,.25,.2175,0) == Cue.NONE;
+            assert cues.tick(.05,.2175,.3425,direction) == Cue.NONE; // No overlapping attack.
+            assert cues.tick(2,4.9,5,direction) == Cue.NONE;
+            assert cues.tick(.05,5,5,direction) == Cue.NONE;
+            assert cues.tick(.05,5,4.9675,0) == Cue.NONE; // Coasting is not braking.
+            assert cues.tick(.05,4.9675,4.6675,-direction) == Cue.BRAKE;
+            assert cues.tick(.05,4.6675,4.3675,-direction) == Cue.NONE;
+            assert cues.tick(.05,4.3675,4.335,0) == Cue.NONE;
+            assert cues.tick(.05,4.335,4.035,-direction) == Cue.NONE;
+            assert cues.tick(.7,4.035,0,-direction) == Cue.NONE;
+            assert cues.tick(.05,0,.125,-direction) == Cue.PULL;
+        }
+    }
+
     public static void main(String[] args) {
+        accelerationSounds();
         automaticRails();
         InventoryTests.run();
         formation();

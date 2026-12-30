@@ -252,6 +252,10 @@ def check_leg_room(anchor):
     channels = pose['nodeAnimations']
     assert set(channels)=={s+'-'+p for s in ('L','R') for p in ('Thigh','Calf','Foot')}
     assert pose['holdLastKeyframe']
+    # Keep the torso centred. The legs alone use the old 4.5-unit setback at twice the resolution.
+    for side in ('L', 'R'):
+        shift = channels[side+'-Thigh']['position']
+        assert shift and xyz(shift[0]['delta']) == (0, 0, -9), f'{side}-Thigh: incorrect knee position'
     for node in channels.values():
         assert not node['shapeVisible'] and not node['shapeStretch'], 'Keep rider cosmetics visible'
         for prop in ('position','orientation'):
@@ -345,7 +349,7 @@ def check_cart(items):
     check_faces(path, surfaces, dimensions)
     assert targets.keys() == WHEELS.keys() | {'Cart', 'Mount-Attachment'}, 'Missing cart anchor or wheel'
     for anchor in ('Cart', 'Mount-Attachment'):
-        assert math.dist(targets[anchor], (0, 24.5, -4.5)) < EPS, f'{anchor}: incorrect seat anchor'
+        assert math.dist(targets[anchor], (0, 24.5, 0)) < EPS, f'{anchor}: seat must be centred'
     check_leg_room(targets['Cart'])
     check_wheel_poses(items / 'Wheels')
 

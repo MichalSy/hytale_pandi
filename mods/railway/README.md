@@ -1,4 +1,4 @@
-# Pandi's Railway Mod 1.0.6
+# Pandi's Railway Mod 1.0.7
 
 Server-Mod für Hytale Release 0.8.3. Bei einer gemeinsamen Welt installiert der Host die Mod und aktiviert sie in den Welteinstellungen.
 
@@ -43,6 +43,12 @@ Der Wagen hat Eichenbretter, genietete Stahlkanten, eine Messinglaterne und seit
 Falls nach einer Fahrt mit Version 1.0.4 Haare oder Kleidung fehlen, nach dem Update die Welt verlassen und erneut öffnen. Hytale lädt dann das Spielermodell und den Skin gemeinsam. Eine Änderung am gespeicherten Outfit ist dafür nicht nötig.
 
 Jede Lore behält beim Einsteigen, Ankuppeln und Richtungswechsel ihre eigene Ausrichtung. Zwei entgegengesetzt aufgestellte Wagen können gemeinsam fahren. Alle vier Räder jeder Lore rollen passend zu ihrem Wagenkasten. Ein durchgehender Stahlstreifen bildet die Lauffläche jedes Rads.
+
+### Blick und Geräusche während der Fahrt
+
+Beim Einsteigen wechselt jeder Fahrgast automatisch in die Ego-Perspektive. Der Sitz liegt auf der Mittellinie des Wagens und folgt der Neigung der Lore. Hytale glättet die Blickdrehung am eigenen Spieler. Die Sitzposition folgt der Lore unmittelbar. Du kannst dich mit der Maus umsehen. Der übliche Wechsel in die Außenansicht ist während der Fahrt gesperrt. Beim Aussteigen gibt die Mod die Kamera wieder an den Spielmodus zurück.
+
+Ein Zug hat eine gemeinsame Geräuschquelle. Beim Anfahren und erneuten Beschleunigen hörst du das Anziehen der Räder. Das Rollgeräusch wechselt mit dem Tempo zwischen drei Stufen und endet beim Halt. Hältst du die Gegentaste, hörst du die Bremse. Beim Ausrollen mit losgelassenen Tasten bleibt sie leise. Die [Geräusche](resources/Common/Sounds/PandiRailway) wurden mit ElevenLabs erzeugt und für die Mod gemischt. Ihre Lautstärke richtet sich nach dem Regler für Soundeffekte.
 
 ## Zusammen fahren
 
@@ -89,8 +95,8 @@ Der Befehl baut die Mod, prüft die Java-Fahrlogik und die Modellgeometrie und s
 
 | Test mit zwei simulierten Fahrgästen | Geprüftes Verhalten | Protokoll im Projektordner |
 | --- | --- | --- |
-| `seat` | Kniesitz, Aussteigen, Wagenorientierung, erneuter Druck auf W beim Rollen und im Stand, Gegenbremsen und Abstand auf fünf Steigungsschienen | `dist/railway/tests/seat.log` |
-| `coupling` | Warten nach dem Einstieg, Beschleunigung, Ausrollen, Halt und Ankuppeln an eine dritte Lore, Rückwärtsfahrt, Stillstand und Drehsinn der Räder für beide Ausrichtungen | `dist/railway/tests/coupling.log` |
+| `seat` | Mittiger Sitz, Kniesitz, Kamerapaket und Freigabe beim Aussteigen, Wagenorientierung, erneuter Druck auf W, Gegenbremsen und Abstand auf fünf Steigungsschienen | `dist/railway/tests/seat.log` |
+| `coupling` | Warten nach dem Einstieg, drei Tempostufen des Rollgeräuschs, Ausrollen, Halt und Ankuppeln an eine dritte Lore, Rückwärtsfahrt, Stillstand und Drehsinn der Räder für beide Ausrichtungen | `dist/railway/tests/coupling.log` |
 
 Noch vor der ersten Fahrt legt der Test eine Strecke aus normalen Schienen an. Er entfernt das Stück hinter einer Kurve und prüft beide Prellböcke, die Wiederverbindung, Weiche und Kreuzung. Außerdem testet er eine Rampe über eine Abschnittsgrenze, eine Fahrt über fünf Höhenstufen, die Umwandlung alter Blöcke, die Beute beim Abbau und die Anzahl der Rezepte. Die Inventartests prüfen volle Fächer und Teilentnahmen aus Kisten.
 
@@ -98,10 +104,11 @@ Bei Erfolg erscheinen `Railway seat PASS` und `Railway coupling PASS`. Bei einem
 
 Die Tests senden echte Eingabeereignisse an den Server. Zwei simulierte Fahrgäste erhalten jeweils einen eigenen Skin. Der Test schlägt fehl, wenn sich während der Fahrt oder beim Aussteigen das Spielermodell oder der Skin ändert. Außerdem prüft er die Radstellungen, die Registrierung der Kniepose sowie die Start- und Stoppnachrichten an den eigenen Client. Der Geometrietest misst den Platz für die angewinkelten Beine mit Lederstiefeln und schweren Stiefeln am lokal installierten Spielermodell. Besonders große Ausrüstungsstücke können weiter herausragen. Die sichtbare Fußposition eines Spielers und die Darstellung im Client lassen sich nur im Spiel beurteilen. Für die Sichtprüfung im Client von Hytale 0.8.3 so vorgehen.
 
-1. Vor dem Einstieg Haare, Kleidung und Schuhe prüfen. Mit F einsteigen und in der Außenansicht die Kamera seitlich drehen.
-2. Im Stand und beim Fahren mit W prüfen, ob Knie und Schuhe im Wagen bleiben. Die goldene Markierung am Rad beim Anfahren, Anhalten und Rückwärtsfahren beobachten.
-3. Mit F aussteigen, gehen und erneut einsteigen. Die Figur muss das gleiche Outfit behalten und außerhalb der Lore normal laufen.
-4. Im neuesten `UserData/Logs/*_client.log` nach `No animation with id PandiRailKneel` suchen. Diese Meldung bedeutet, dass der Client die Pose nicht auflösen konnte, selbst wenn der Server alle Tests besteht.
+1. Mit F einsteigen. Auf einer Geraden und auf einer Rampe nach unten schauen. Die Sitzposition sollte in beiden Fahrtrichtungen mittig bleiben.
+2. Durch eine Kurve und über eine Kuppe fahren. Die Blickrichtung sollte sanft nachziehen. Beim Umschauen muss der Zug seine Richtung behalten.
+3. Mit W beschleunigen, loslassen und mit S bremsen. Das Rollen sollte beim Ausrollen langsamer werden und beim Halt aufhören. Mit einer zweiten Lore wiederholen und prüfen, dass sich die Lautstärke nicht verdoppelt.
+4. Mit F aussteigen und die Ansicht wechseln. Die Figur muss das gleiche Outfit behalten und normal laufen. Ein zweiter Spieler kann während der Fahrt den Kniesitz und die goldenen Radmarkierungen von außen überprüfen.
+5. Im neuesten `UserData/Logs/*_client.log` nach `No animation with id PandiRailKneel` suchen. Diese Meldung bedeutet, dass der Client die Pose nicht auflösen konnte, selbst wenn der Server alle Tests besteht.
 
 ## Bauen und prüfen
 

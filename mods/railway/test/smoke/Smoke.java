@@ -8,10 +8,14 @@ import com.hypixel.hytale.component.system.RefChangeSystem;
 import com.hypixel.hytale.event.IEventDispatcher;
 import com.hypixel.hytale.math.vector.Rotation3f;
 import com.hypixel.hytale.protocol.AnimationSlot;
+import com.hypixel.hytale.protocol.ApplyLookType;
+import com.hypixel.hytale.protocol.AttachedToType;
+import com.hypixel.hytale.protocol.ClientCameraView;
 import com.hypixel.hytale.protocol.InteractionType;
 import com.hypixel.hytale.protocol.MovementControllerType;
 import com.hypixel.hytale.protocol.PlayerSkin;
 import com.hypixel.hytale.protocol.ToClientPacket;
+import com.hypixel.hytale.protocol.packets.camera.SetServerCamera;
 import com.hypixel.hytale.protocol.packets.entities.PlayAnimation;
 import com.hypixel.hytale.server.core.*;
 import com.hypixel.hytale.server.core.asset.type.blocktype.config.*;
@@ -20,6 +24,7 @@ import com.hypixel.hytale.server.core.asset.type.item.config.CraftingRecipe;
 import com.hypixel.hytale.server.core.asset.type.item.config.Item;
 import com.hypixel.hytale.server.core.asset.type.itemanimation.config.ItemPlayerAnimations;
 import com.hypixel.hytale.server.core.asset.type.model.config.*;
+import com.hypixel.hytale.server.core.asset.type.soundevent.config.SoundEvent;
 import com.hypixel.hytale.server.core.command.system.CommandContext;
 import com.hypixel.hytale.server.core.command.system.basecommands.CommandBase;
 import com.hypixel.hytale.server.core.cosmetics.CosmeticsModule;
@@ -229,7 +234,7 @@ public class Smoke extends JavaPlugin {
     /** Riding is a transient Action packet. Player components and their contents must be untouched. */
     private record RiderCheck(int mountedStep, ModelComponent model, PlayerSkinComponent skin,
                               com.hypixel.hytale.protocol.Model original, PlayerSkin originalSkin,
-                              List<PlayAnimation> updates) {
+                              List<PlayAnimation> updates, List<SetServerCamera> views) {
         void verifyAppearance(Store<EntityStore> store, Ref<EntityStore> rider) {
             if (store.getComponent(rider, ModelComponent.getComponentType()) != model
                     || store.getComponent(rider, PlayerSkinComponent.getComponentType()) != skin)
@@ -250,6 +255,16 @@ public class Smoke extends JavaPlugin {
         }
 
         void verifyPacket(Store<EntityStore> store, Ref<EntityStore> rider, boolean mounted) {
+            if (views.size() != (mounted ? 1 : 2))
+                throw new AssertionError("unexpected camera changes " + views.size());
+            var camera = views.getFirst();
+            var view = camera.cameraSettings;
+            if (camera.clientCameraView != ClientCameraView.Custom || !camera.isLocked || view == null
+                    || !view.isFirstPerson || view.attachedToType != AttachedToType.LocalPlayer
+                    || !view.eyeOffset || !view.followAttachedEntity || view.distance != 0
+                    || view.applyLookType != ApplyLookType.LocalPlayerLookOrientation || !view.allowPitchControls
+                    || view.positionLerpSpeed != 1 || !(view.rotationLerpSpeed > 0 && view.rotationLerpSpeed < .5))
+                throw new AssertionError("expected first-person look smoothing without seat lag");
             int entity = store.getComponent(rider, NetworkId.getComponentType()).getId();
             // The same viewer may also receive the other passenger's pose.
             var packet = updates.reversed().stream().filter(p -> p.entityId == entity).findFirst().orElse(null);
@@ -258,6 +273,11 @@ public class Smoke extends JavaPlugin {
                     || !Objects.equals(packet.itemAnimationsId, mounted ? ANIMATIONS : null))
                 throw new AssertionError("incorrect local rider Action packet, mounted=" + mounted);
             if (!mounted) {
+                var reset = views.getLast();
+                if (reset.clientCameraView != ClientCameraView.Custom || reset.isLocked || reset.cameraSettings != null)
+                    throw new AssertionError("ride camera not released");
+                System.out.println("SMOKE centred seat, camera rotation blend=" + view.rotationLerpSpeed
+                        + " and dismount reset verified");
                 if (store.getComponent(rider, MountedComponent.getComponentType()) != null)
                     throw new AssertionError("rider did not dismount");
                 System.out.println("SMOKE dismounted with unchanged model and skin, Action stopped");
@@ -272,6 +292,20 @@ public class Smoke extends JavaPlugin {
                     || !"Cart".equals(seat.getAnchorNodeName()))
                 problems.add("missing Cart anchor or Passenger controller");
             var check = riders.get(rider);
+            if (seat != null && clock.step >= check.mountedStep() + 2) {
+                if (seat.getAttachmentOffset().distance(0,24.5f/32,0) > 1e-5)
+                    throw new AssertionError("off-centre fallback");
+                var body = store.getComponent(seat.getMountedToEntity(), TransformComponent.getComponentType());
+                var pos = store.getComponent(rider, TransformComponent.getComponentType()).getPosition();
+                // Project the server-side player joint back into the cart's local frame.
+                var delta = new Vector3d(pos).sub(body.getPosition()).add(0,45./64,0);
+                double yaw = body.getRotation().yaw(), pitch = body.getRotation().pitch();
+                double back = delta.x * Math.sin(yaw) + delta.z * Math.cos(yaw);
+                if (Math.abs(delta.x * Math.cos(yaw) - delta.z * Math.sin(yaw)) > 1e-5
+                        || Math.abs(back * Math.cos(pitch) - delta.y * Math.sin(pitch)) > 1e-5
+                        || Math.abs(delta.length() - 24.5/32) > 1e-5)
+                    throw new AssertionError("rider off seat by step " + clock.step + " delta=" + delta);
+            }
             // Allow three input steps for the local pose packet.
             if (clock.step >= check.mountedStep() + 3)
                 check.verifyPacket(store, rider, true);
@@ -572,11 +606,68 @@ public class Smoke extends JavaPlugin {
         }
     }
 
+    /** Inspect the tracked loops on the carts. Pull and Brake are spatial one-shots, not components. */
+    private static final class TrainAudioCheck {
+        private static final List<String> BANDS = List.of("Slow", "Medium", "Fast");
+        private final Map<Integer, String> events = new HashMap<>();
+        private final List<String> acceleration = new ArrayList<>();
+
+        TrainAudioCheck() {
+            var assets = SoundEvent.getAssetMap();
+            for (String name : List.of("Slow", "Medium", "Fast", "Pull", "Brake")) {
+                String id = "SFX_Pandi_Rail_" + name;
+                int index = assets.getIndexOrDefault(id, 0);
+                var sound = assets.getAsset(id);
+                if (index <= 0 || sound == null || sound.getLayers() == null || sound.getLayers().length == 0
+                        || sound.getMaxDistance() <= 0 || events.put(index, name) != null)
+                    throw new AssertionError("invalid spatial sound " + id);
+                boolean looping = false;
+                for (var layer : sound.getLayers()) {
+                    if (layer.getFiles() == null || layer.getFiles().length == 0)
+                        throw new AssertionError("missing sound files for " + id);
+                    looping |= layer.isLooping();
+                }
+                if (looping != BANDS.contains(name))
+                    throw new AssertionError("wrong looping flag for " + id);
+            }
+        }
+
+        void observe(Store<EntityStore> store, List<Ref<EntityStore>> cars, int step) {
+            String band = null;
+            for (var car : cars) {
+                var audio = store.getComponent(car, AudioComponent.getComponentType());
+                if (audio == null) continue;
+                for (int id : audio.getSoundEventIds()) {
+                    String sound = events.get(id);
+                    if (sound == null) continue; // Unrelated audio is allowed.
+                    if (!BANDS.contains(sound) || band != null || (step <= 68 && car.equals(cars.getLast())))
+                        throw new AssertionError("unexpected train audio " + sound + " at step " + step);
+                    band = sound;
+                }
+            }
+            // Check stable intervals, allowing for startup, coupling and speed thresholds.
+            boolean stopped = step <= 35 || (step >= 78 && step <= 86);
+            boolean moving = (step >= 39 && step <= 68) || (step >= 90 && step <= 105);
+            if ((stopped && band != null) || (moving && band == null))
+                throw new AssertionError("train audio at step " + step + " expected "
+                        + (stopped ? "silence" : "one loop") + ", got " + band);
+            if (step <= 58 && band != null && (acceleration.isEmpty() || !band.equals(acceleration.getLast())))
+                acceleration.add(band);
+            if (step == 105) {
+                if (!acceleration.equals(BANDS))
+                    throw new AssertionError("wrong audio progression during acceleration: " + acceleration);
+                System.out.println("SMOKE audio " + acceleration + ", coast, coupled stop and reverse verified");
+            }
+        }
+    }
+
     /** Start north, release W at speed, couple to a parked third car, then reverse all three. */
     IntConsumer coupling(Store<EntityStore> store) {
         var c1 = spawn(store, 21, NORTH);
         var c2 = spawn(store, 22, NORTH);
         var c3 = spawn(store, 7, SOUTH);
+        var cars = List.of(c1, c2, c3);
+        var audio = new TrainAudioCheck();
         var prev = new double[] {21.5, 22.5, 7.5};
         var times = new double[110];
         var pos = new double[110];
@@ -595,7 +686,8 @@ public class Smoke extends JavaPlugin {
             var p1 = store.getComponent(c1, TransformComponent.getComponentType()).getPosition();
             var p2 = store.getComponent(c2, TransformComponent.getComponentType()).getPosition();
             var p3 = store.getComponent(c3, TransformComponent.getComponentType()).getPosition();
-            for (var c : List.of(c1, c2, c3)) {
+            audio.observe(store, cars, step);
+            for (var c : cars) {
                 var interaction = store.getComponent(c, Interactions.getComponentType());
                 var use = interaction == null ? null : interaction.getInteractionId(InteractionType.Use);
                 if (step == 1)
@@ -741,8 +833,9 @@ public class Smoke extends JavaPlugin {
         h.addComponent(TransformComponent.getComponentType(),
                 new TransformComponent(new Vector3d(10.5, CART_Y, z + .5), new Rotation3f(0, yaw, 0)));
         h.addComponent(HeadRotation.getComponentType(), new HeadRotation(new Rotation3f(0, yaw, 0)));
-        // Capture outgoing Action packets without a live client.
+        // Capture outgoing Action and camera packets without a live client.
         var updates = new ArrayList<PlayAnimation>();
+        var views = new ArrayList<SetServerCamera>();
         var player = new PlayerRef(h, UUID.randomUUID(), "SimRail" + z,
                 "en-US", new com.hypixel.hytale.server.core.io.PacketHandler(null, null) {
                     public String getIdentifier() {
@@ -754,6 +847,8 @@ public class Smoke extends JavaPlugin {
                     public boolean writePacket(ToClientPacket p, boolean cache) {
                         if (p instanceof PlayAnimation animation && animation.slot == AnimationSlot.Action)
                             updates.add(animation.clone());
+                        if (p instanceof SetServerCamera camera)
+                            views.add(camera);
                         return true;
                     }
                 }, new ChunkTracker());
@@ -762,7 +857,7 @@ public class Smoke extends JavaPlugin {
         ensureNetworkId(store, rider);
         player.addedToStore(rider);
         var check = new RiderCheck(clock.step, modelComponent, skin,
-                model.toPacket().clone(), skin.getPlayerSkin().clone(), updates);
+                model.toPacket().clone(), skin.getPlayerSkin().clone(), updates, views);
         riders.put(rider, check);
         store.addComponent(rider, PlayerRef.getComponentType(), player);
         store.addComponent(rider, MountedComponent.getComponentType(),

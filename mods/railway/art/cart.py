@@ -216,8 +216,8 @@ def piece(name,center,size=(),tile='iron',angle=0,axis=(0,1,0),parent=None,top=N
 
 
 # 32 model units per world block at the stock vehicle scale of two.
-piece('Cart',(0,24.5,-4.5))
-piece('Mount-Attachment',(0,24.5,-4.5))
+piece('Cart',(0,24.5,0))
+piece('Mount-Attachment',(0,24.5,0))
 piece('Keel',(0,9,0),(11,4,19))
 piece('Leaf spring',(0,11.5,0),(21,1,21),'rim')
 piece('Floor frame',(0,13,0),(22,2,22),'iron')
