@@ -7,6 +7,7 @@ import bpy
 import numpy as np
 from mathutils import Quaternion, Vector
 
+TREAD_SEGMENTS = 14
 art = Path(__file__).resolve().parent
 common = art.parent/'resources/Common'
 items = common/'Items/PandiRailway'
@@ -67,15 +68,33 @@ def pack_atlas():
     badge('wheel',1,1,72,312,304,275,277)
     badge('panda',75,1,76,937,302,274,276)
     badge('lamp',153,1,54,933,917,270,268)
-    badge('bolt',209,1,42,312,919,266,267)
     for i,(u,v) in enumerate(((1,266),(230,266),(1,311),(230,311))):
         put('oak'+str(i),1,79+i*30,152,28,resample(track[v:v+41,u:u+225],152,28))
     iron = track[378:414,131:211]
     put('iron',155,79,98,86,resample(iron,98,86))
-    put('silver',155,167,98,86,resample(track[378:464,238:318],98,86))
+    put('silver',155,167,98,20,resample(track[410:430,238:318],98,20))
+    # Bake both brass fasteners into the strap. Spare the 16 separate decals
+    # and spend those faces on a rounder tread, with no change in node count.
+    strap = resample(iron[:,16:24],16,72)
+    bolt = resample(fittings[652:1186,46:578],14,14)
+    grid = (np.arange(14)-6.5)/7
+    mask = grid[:,None]**2+grid[None,:]**2 <= 1
+    for y in (6,52):
+        strap[y:y+14,1:15][mask] = bolt[mask]
+    put('strap',218,1,16,72,strap)
+
+    # Unroll one continuous strip of forged steel. Each facet maps a
+    # consecutive short arc, so the polished band runs around the wheel.
+    w,h = 22,12
+    strip = resample(track[1:241,485:508],w,TREAD_SEGMENTS*h)
+    profile = np.interp(np.arange(w),[0,1,2,3,4,6,16,18,19,20,21],
+                        [.35,.58,.34,.63,.94,.87,.82,1,.65,.38,.55])
+    strip[:,:,:3] *= profile[None,:,None]
+    for i in range(TREAD_SEGMENTS):
+        put(f'tread{i}',155+(w+2)*(i%4),189+(h+2)*(i//4),w,h,strip[i*h:(i+1)*h])
     put('brass',1,199,62,54,resample(track[378:442,324:388],62,54))
     put('oxblood',65,199,88,54,resample(track[378:418,392:432],88,54)*[.48,.65,.7,1])
-    put('rim',153,57,98,19,resample(track[243:263,1:241],98,19))
+    put('rim',153,57,63,19,resample(track[243:263,1:241],63,19))
     out = bpy.data.images.new('Pandi • cart fittings',width=256,height=256,alpha=True)
     out.pixels.foreach_set(np.ascontiguousarray(sheet[::-1]).ravel())
     out.filepath_raw = str(items/'Cart.png')
@@ -158,6 +177,8 @@ def piece(name,center,size=(),tile='iron',angle=0,axis=(0,1,0),parent=None,top=N
             dims = [w,h]
         else:
             dims = [min(90,max(2,round(value*density))) for value in size]
+            if tile=='strap':
+                dims = [16,72,16]
             if tile.startswith('oak') or tile=='rim':
                 dims = [min(w,round(size[0]*6)),min(h,round(size[1]*6)),min(h,round(size[2]*6))]
         stretch[:len(size)] = [s/p for s,p in zip(size,dims)]
@@ -169,6 +190,8 @@ def piece(name,center,size=(),tile='iron',angle=0,axis=(0,1,0),parent=None,top=N
             side = (('left','right'),('bottom','top'),('back','front'))[i][face.normal[i]>0]
             a,b = [(2,1),(0,2),(0,1)][i]
             name = top if top and side=='top' else tile
+            if name=='strap' and i==1:
+                name='iron'
             x,y,rw,rh = uvs[name]
             pw,ph = dims[a],dims[b]
             assert pw<=rw and ph<=rh,(name,side,pw,ph)
@@ -193,32 +216,31 @@ def piece(name,center,size=(),tile='iron',angle=0,axis=(0,1,0),parent=None,top=N
 
 
 # 32 model units per world block at the stock vehicle scale of two.
-piece('Cart',(0,24,0))
-piece('Mount-Attachment',(0,24,0))
+piece('Cart',(0,24.5,-4.5))
+piece('Mount-Attachment',(0,24.5,-4.5))
 piece('Keel',(0,9,0),(11,4,19))
 piece('Leaf spring',(0,11.5,0),(21,1,21),'rim')
 piece('Floor frame',(0,13,0),(22,2,22),'iron')
 for i in range(4):
     piece('Footwell',(0,14.4,(i-1.5)*4.5),(18,.8,4.5),'oak'+str(i))
-piece('Seat base',(0,16.3,4),(17,3,8.5),'oak1')
-piece('Upholstery',(0,18.55,4),(17.5,1.5,9),'oxblood')
-piece('Seat back',(0,22.25,8.75),(17,5.9,1.5),'oxblood')
+# One low padded well leaves the whole floor free for the kneeling pose.
+piece('Kneeling pad',(0,15,0),(17.7,.4,17.7),'oxblood')
 for z in (-6,6):
     piece('Axle',(0,6.4,z),(14.3,2,2),'silver')
     for s in (-1,1):
-        name = 'Wheel'+('F' if z<0 else 'R')+('L' if s<0 else 'R')
+        name = 'Wheel'+('F' if z>0 else 'R')+('L' if s>0 else 'R')
         parent = piece(name,(9*s,6.4,z))
         wheels[name] = parent[0]
         for face in (-1,1):
             piece('Spokes',(1.9*face,0,0),(8,8),'wheel',face*pi/2,parent=parent)
-        # Ten separate tread faces form a true polygonal cylinder. The
+        # Fourteen tread faces form a true polygonal cylinder. The
         # asymmetric gold marker on the cap makes each revolution readable.
-        n = 10
+        n = TREAD_SEGMENTS
         for i in range(n):
             angle = 2*pi*i/n
             r = 4*cos(pi/n)
             piece('Tread',(0,-r*sin(angle),r*cos(angle)),(3.8,8*sin(pi/n)),
-                  'silver',angle,(1,0,0),parent)
+                  f'tread{i}',angle,(1,0,0),parent)
 
 # Interlocking staves, solid corners and a narrow rail cap. Keep the rim
 # wholly inside the 32-unit cell even with the two end lamps installed.
@@ -238,12 +260,9 @@ for side in range(4):
         panel('Lantern bracket',0,20,11.52,(6.4,7.2,.64))
         panel('Amber lantern',0,20,11.88,(6,6),'lamp')
         panel('Lantern hood',0,23.95,11.7,(7,.7,1),'brass')
-    for handed in (-1,1):
-        for y in (16.1,23.95):
-            panel('Brass fastener',handed*10.36,y,11.74,(2.25,2.25),'bolt')
 for x in (-10.35,10.35):
     for z in (-10.35,10.35):
-        piece('Corner brace',(x,20,z),(2.7,12,2.7))
+        piece('Corner brace',(x,20,z),(2.7,12,2.7),'strap')
         piece('Cap ferrule',(x,26.35,z),(2.7,.7,2.7),'brass')
         piece('Corner cap',(x,27.6,z),(2.7,1.8,2.7),'iron',top='silver')
 

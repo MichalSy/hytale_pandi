@@ -1,4 +1,4 @@
-# Pandi's Railway Mod 1.0.3
+# Pandi's Railway Mod 1.0.4
 
 Server-Mod für Hytale Release 0.8.3. Sie steuert normale Loren auf vorhandenen Schienen und ergänzt drei Bauteile. Bei einer gemeinsamen Welt installiert der Host die Mod und aktiviert sie in den Welteinstellungen.
 
@@ -28,7 +28,9 @@ Bei der Anfahrt auf ein offenes Gleisende erscheint automatisch ein Prellbock. D
 
 An der Werkbank unter **Tüfteln** kostet die normale Lore zwölf Eisenbarren. Die Mod verwendet weiter den Spielgegenstand `Rail_Kart`. Bereits platzierte Loren erhalten in der aktiven Welt ebenfalls das neue Aussehen. Im normalen Modus lässt die Lore beim Abbau ihren Gegenstand fallen. Im Kreativmodus verschwindet sie wie im Grundspiel.
 
-Der Wagen hat Eichenbretter, genietete Stahlkanten, eine Messinglaterne und seitliche Panda-Plaketten. Der obere Rand ist knapp drei Viertel eines Blocks lang. Der Sitz liegt mittig und sechs Modelleinheiten höher als der ursprüngliche Sitz. Alle vier Räder drehen sich um eigene Achsen. Ihre Drehung folgt dem zurückgelegten Weg, auch bergauf und rückwärts.
+Der Wagen hat Eichenbretter, genietete Stahlkanten, eine Messinglaterne und seitliche Panda-Plaketten. Der obere Rand ist knapp drei Viertel eines Blocks lang. Im Innenraum liegt ein flaches Polster. Fahrer und Mitfahrer sitzen auf den angewinkelten Unterschenkeln. Die [Kniepose](resources/Common/Characters/Animations/PandiRailway/Kneel.blockyanim) bewegt nur die Beine. Kleidung, Schuhe und Rüstung bleiben angelegt. Beim Aussteigen entfernt die Mod die Pose wieder.
+
+Jede Lore behält beim Einsteigen, Ankuppeln und Richtungswechsel ihre eigene Ausrichtung. Zwei entgegengesetzt aufgestellte Wagen können gemeinsam fahren. Alle vier Räder jeder Lore rollen passend zu ihrem Wagenkasten. Ein durchgehender Stahlstreifen bildet die Lauffläche jedes Rads.
 
 ## Zusammen fahren
 
@@ -36,12 +38,14 @@ Setze eine normale Lore pro Gleisfeld direkt hinter die nächste. Die Wagen kupp
 
 Du kannst auch vorwärts oder rückwärts auf eine stehende Lore oder ein freies Ende eines stehenden Zuges zufahren. Beim Kontakt hält dein Zug an und kuppelt die Wagen an. Du bleibst am Steuer. Drücke **W** oder **S** erneut, um mit allen Wagen weiterzufahren.
 
-Schau vor dem Anfahren entlang des Gleises in die gewünschte Fahrtrichtung. Drückst du im Stand W, fährt der Zug dorthin. S fährt in die Gegenrichtung. Bei einem Blick quer zum Gleis bleibt die bisherige Ausrichtung erhalten. Wer zuerst einsteigt, fährt den Zug. Die Loren warten, bis der Fahrer losfährt. Auch unbesetzte Wagen fahren mit. Wenn der Fahrer aussteigt, übernimmt ein verbleibender Fahrgast. Ohne Fahrgäste bleibt der Zug stehen.
+Schau im Stand entlang der Strecke und drücke **W**. Der Zug fährt in diese Richtung, auch wenn die Lore dafür rückwärts rollen muss. Solange er rollt, kannst du dich umsehen, W loslassen und erneut drücken. Die Richtung bleibt gleich. Erst nach einem vollständigen Halt legt ein neuer Druck auf W die Richtung wieder fest. Bei einem Blick genau quer zum Gleis bleibt die bisherige Richtung erhalten.
+
+Wer zuerst einsteigt, fährt den Zug. Die Loren warten, bis der Fahrer losfährt. Auch unbesetzte Wagen fahren mit. Wenn der Fahrer aussteigt, übernimmt ein verbleibender Fahrgast. Ohne Fahrgäste bleibt der Zug stehen.
 
 | Taste | Wirkung |
 | --- | --- |
 | **F** | Einsteigen oder aussteigen |
-| **W** | Vorwärts beschleunigen. Bei Rückwärtsfahrt zuerst bremsen. |
+| **W** | Im Stand die Blickrichtung übernehmen und beschleunigen. Bei Rückwärtsfahrt zuerst bremsen. |
 | **S** | Bremsen. Halte S über den Stillstand hinaus, um rückwärts zu fahren. |
 | **A** oder **D** | Vor der Weiche links oder rechts wählen. Halte die Taste, bis die Zugspitze in die Weiche einfährt. |
 
@@ -73,12 +77,12 @@ Der Befehl baut die Mod, prüft die Java-Fahrlogik und die Modellgeometrie und s
 
 | Test mit zwei simulierten Fahrgästen | Geprüftes Verhalten | Protokoll im Projektordner |
 | --- | --- | --- |
-| `seat` | Sitzanker, Anfahren nach dem Umdrehen, Umschauen in Fahrt, Gegenbremsen, Umkehren und 3D-Abstand auf fünf Steigungsschienen | `dist/railway/tests/seat.log` |
-| `coupling` | Warten nach dem Einstieg, Beschleunigung, Ausrollen, Halt und Ankuppeln an eine dritte Lore, Rückwärtsfahrt, Stillstand und Wechsel der Radstellungen | `dist/railway/tests/coupling.log` |
+| `seat` | Kniesitz, Aussteigen, Wagenorientierung, erneuter Druck auf W beim Rollen und im Stand, Gegenbremsen und Abstand auf fünf Steigungsschienen | `dist/railway/tests/seat.log` |
+| `coupling` | Warten nach dem Einstieg, Beschleunigung, Ausrollen, Halt und Ankuppeln an eine dritte Lore, Rückwärtsfahrt, Stillstand und Drehsinn der Räder für beide Ausrichtungen | `dist/railway/tests/coupling.log` |
 
 Bei Erfolg erscheinen `Railway seat PASS` und `Railway coupling PASS`. Bei einem Fehler im jeweiligen Log nach `SMOKE` und der ersten Exception suchen. Jeder Server hat 120 Sekunden Zeit und muss `SMOKE PASS` und `Shutdown completed` melden. Erst nach beiden erfolgreichen Durchläufen ersetzt das Skript die JAR in `dist`. Für eine anschließende lokale Installation im selben Durchgang `--install` ergänzen.
 
-Die Tests senden echte Eingabeereignisse an den Server. Sie prüfen die übertragenen Radstellungen und den Sitzanker. Die sichtbare Fußposition eines Spielers und die Darstellung im Client lassen sich nur im Spiel beurteilen. Für die Sichtprüfung mit F einsteigen, die Kamera seitlich drehen und bei langsamer Fahrt die goldene Markierung am Rad beobachten. Nach dem Halt und beim Rückwärtsfahren erneut prüfen.
+Die Tests senden echte Eingabeereignisse an den Server. Sie prüfen die Radstellungen, die Meldung der Kniepose an den eigenen Client und die Rückkehr zum ursprünglichen Modell beim Aussteigen. Der Geometrietest misst den Platz für die angewinkelten Beine mit Lederstiefeln und schweren Stiefeln am lokal installierten Spielermodell. Besonders große Ausrüstungsstücke können weiter herausragen. Die sichtbare Fußposition eines Spielers und die Darstellung im Client lassen sich nur im Spiel beurteilen. Für die Sichtprüfung mit F einsteigen, die Kamera seitlich drehen und bei langsamer Fahrt die goldene Markierung am Rad beobachten. Nach dem Halt und beim Rückwärtsfahren erneut prüfen.
 
 ## Bauen und prüfen
 

@@ -61,12 +61,14 @@ final class CartWheels {
     }
 
     void roll(Store<EntityStore> store, Ref<EntityStore> car, TransformComponent transform,
-              Train.Pose pose, boolean backing) {
+              Train.Pose pose, boolean rearward) {
         var phase = phases.get(car);
         if (phase == null) return;
         double distance = transform.getPosition().distance(pose.x(), pose.y(), pose.z());
         double turns = distance / (Math.PI * DIAMETER * phase.model.getScale());
-        phase.turns += backing ? -turns : turns;
+        // Local +Z points towards the front lamp. Forward travel needs
+        // positive X rotation, while the stored pose numbers run about -X.
+        phase.turns += rearward ? turns : -turns;
         phase.turns -= Math.floor(phase.turns);
         if (!phase.ready) return;
         int frame = (int)Math.round(phase.turns * STEPS) % STEPS;
@@ -92,14 +94,6 @@ final class CartWheels {
 
     // Only decorate the live model. Keep the vanilla model ID for the saved entity.
     private static Model withWheels(Model m) {
-        var sets = new HashMap<>(m.getAnimationSetMap());
-        sets.putAll(POSES);
-        return new Model(m.getModelAssetId(), m.getScale(), m.getRandomAttachmentIds(),
-                m.getConditionalAttachmentIds(), m.getAttachments(), m.getBoundingBox(),
-                BASE + "Cart.blockymodel", BASE + "Cart.png", m.getGradientSet(), m.getGradientId(),
-                m.getEyeHeight(), m.getCrouchOffset(), m.getSittingOffset(), m.getSleepingOffset(),
-                Map.copyOf(sets), m.getCamera(), m.getLight(), m.getParticles(), m.getTrails(),
-                m.getBlockCollisionEffects(), m.getPhysicsValues(), m.getDetailBoxes(),
-                m.getPhobia(), m.getPhobiaModelAssetId());
+        return RailwayModels.withAnimations(m,BASE+"Cart.blockymodel",BASE+"Cart.png",POSES);
     }
 }

@@ -69,11 +69,11 @@ public final class RailwayPlugin extends JavaPlugin {
             var cart = seat.getMountedToEntity();
             if (cart == null || !cart.isValid() || seat.getMovementControllerType() != MovementControllerType.Minecart
                     || store.getComponent(cart, MinecartComponent.getComponentType()) == null) return;
-            // The client ignores the offset when an anchor resolves. The stock
-            // Cart node is centred and six model units above Mount-Attachment.
+            // Hytale uses the Cart anchor defined by our model, with the
+            // corresponding world-space offset as fallback if it is missing.
             boolean stock = "Rail_Kart".equals(store.getComponent(cart,MinecartComponent.getComponentType()).getSourceItem());
             String anchor = stock ? "Cart" : seat.getAnchorNodeName();
-            var offset = stock ? new Vector3f(0,.75f,0) : new Vector3f(seat.getAttachmentOffset());
+            var offset = stock ? new Vector3f(0,24.5f/32,4.5f/32) : new Vector3f(seat.getAttachmentOffset());
             commands.replaceComponent(rider, componentType(), MountedComponent.forEntity(cart, seat.getSeatIndex(),
                     anchor, offset, MovementControllerType.Passenger));
         }

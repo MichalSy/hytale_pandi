@@ -103,7 +103,7 @@ final class Train {
         if (speed > 0) return;
         double yaw = pose(seat,map).yaw();
         double dot = -Math.sin(yaw)*x-Math.cos(yaw)*z;
-        if (Math.abs(dot) > .2) reverseGear = dot < 0;
+        if (Math.abs(dot) > 1e-4) reverseGear = dot < 0;
     }
 
     void attach(List<Cell> ahead, int addedCars, Track.Map map) {

@@ -30,6 +30,9 @@ rail = next(o for o in dst.objects if o.name=='Rail')
 for i in range(-4,5):
     instance(rail).location = (0,i*32,0)
 
+# In Hytale the vehicle nose is local +Z, world forward at yaw zero is -Z.
+# Put that nose along Blender +Y, then use the same signed slot as the server.
+cart.rotation_quaternion = cart.rotation_quaternion @ Quaternion((0,1,0),pi)
 cars = [cart,instance(cart)]
 scene.render.resolution_x = 800
 scene.render.resolution_y = 450
@@ -54,7 +57,7 @@ floor.data.materials.append(mat)
 for frame in range(1,97):
     t = min(1,max(0,(min(frame-1,96-frame)-4)/37))
     s = 18*(1-cos(pi*t))
-    slot = round(24*s/(8*pi))%24
+    slot = round(-24*s/(8*pi))%24
     cam.location.y = -46 + (s-18)*.80
     cam.keyframe_insert('location',frame=frame)
     for i,car in enumerate(cars):

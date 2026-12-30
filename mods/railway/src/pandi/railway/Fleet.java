@@ -1,5 +1,6 @@
 package pandi.railway;
 
+import com.hypixel.hytale.builtin.mounts.vehicle.MinecartComponent;
 import com.hypixel.hytale.component.Ref;
 import com.hypixel.hytale.component.Resource;
 import com.hypixel.hytale.component.Store;
@@ -20,6 +21,7 @@ final class Fleet implements Resource<EntityStore> {
         controls.computeIfAbsent(rider,_ -> new Controls()).set(key,pressed);
     }
 
+    private final RiderPose poses = new RiderPose();
     private final CartWheels wheels = new CartWheels();
     private final Set<Ref<EntityStore>> known = new HashSet<>();
     private final BufferStops buffers = new BufferStops();
@@ -41,29 +43,39 @@ final class Fleet implements Resource<EntityStore> {
 
         boolean departed;
 
-        void passengers(Map<Ref<EntityStore>, RiderInput> riders, Track.Map map) {
+        // A consist may include cars placed facing opposite ways. Store each
+        // body's orientation relative to its own rail tangent, independently
+        // of the driver's choice of forward and of the currently held key.
+        final Set<Ref<EntityStore>> facingRear = new HashSet<>();
+
+        void rememberFacing(int added, Track.Map map, Map<Ref<EntityStore>,TransformComponent> carts) {
+            for (int i=0;i<added;i++) {
+                var car = cars.get(i);
+                double placed = carts.get(car).getRotation().yaw();
+                if (Math.cos(placed-train.pose(i,map).yaw()) < 0) facingRear.add(car);
+            }
+        }
+
+        void reverseOrder() {
+            Collections.reverse(cars);
+            for (var car : cars)
+                if (!facingRear.remove(car)) facingRear.add(car);
+        }
+
+        void passengers(Map<Ref<EntityStore>, RiderInput> riders) {
             RiderInput first = null;
-            int seat = 0;
-            for (int i=0; i<cars.size(); i++) {
-                RiderInput input = riders.get(cars.get(i));
+            for (var car : cars) {
+                RiderInput input = riders.get(car);
                 if (input == null) continue;
                 if (input.rider().equals(driver)) return;
-                if (first == null) { first = input; seat = i; }
+                if (first == null) first = input;
             }
             if (first == null) {
                 driver = null;
                 train.stop();
                 return;
             }
-            if (driver == null) {
-                var pose = train.pose(seat,map);
-                if (-Math.sin(pose.yaw())*first.lookX()-Math.cos(pose.yaw())*first.lookZ() < 0
-                        && (cars.size()>1 || map.neighbor(train.front(),train.heading().back())!=null)) {
-                    train.reverse();
-                    Collections.reverse(cars);
-                }
-                train.board();
-            }
+            if (driver == null) train.board();
             driver = first.rider();
         }
     }
@@ -77,7 +89,7 @@ final class Fleet implements Resource<EntityStore> {
                 case "stopp" -> { train.stop(); yield "Zug angehalten. Weiter mit /zug start."; }
                 case "zurueck" -> {
                     train.reverse();
-                    Collections.reverse(run.cars);
+                    run.reverseOrder();
                     yield "Fahrtrichtung gewechselt.";
                 }
                 case "links", "rechts", "geradeaus" -> {
@@ -167,6 +179,7 @@ final class Fleet implements Resource<EntityStore> {
             else runs.remove(dock.group);
             run.train.attach(dock.cells,dock.cars.size(),map);
             run.cars.addAll(0,dock.cars);
+            run.rememberFacing(dock.cars.size(),map,carts);
             var keys = controls.get(run.driver);
             if (keys != null) keys.releasePedals();
         }
@@ -175,13 +188,17 @@ final class Fleet implements Resource<EntityStore> {
     void tick(float dt, Store<EntityStore> store, java.util.Map<Ref<EntityStore>, TransformComponent> carts) {
         var riders = new LinkedHashMap<Ref<EntityStore>, RiderInput>();
         var players = new HashMap<Ref<EntityStore>, RiderInput>();
+        var seated = new HashSet<Ref<EntityStore>>();
         for (var ref : carts.keySet()) {
             wheels.setup(store,ref);
             var input = RiderInput.read(store, ref);
             if (input == null) continue;
+            if ("Rail_Kart".equals(store.getComponent(ref,MinecartComponent.getComponentType()).getSourceItem()))
+                seated.add(input.rider());
             riders.put(ref, input);
             players.put(input.rider(), input);
         }
+        poses.update(store,seated);
         notified.retainAll(players.keySet());
         controls.keySet().retainAll(players.keySet());
         boolean changed = !known.equals(carts.keySet());
@@ -226,8 +243,7 @@ final class Fleet implements Resource<EntityStore> {
                 continue;
             }
             double yaw = transform.getRotation().yaw();
-            Dir direction = input == null ? launchDirection(here,map,-Math.sin(yaw),-Math.cos(yaw))
-                : launchDirection(here,map,input.lookX(),input.lookZ());
+            Dir direction = launchDirection(here,map,-Math.sin(yaw),-Math.cos(yaw));
             List<Cell> cells = couple(here,direction,map,parked.keySet());
             if (input == null && cells.size()==1 && !onGrade.containsKey(here)) continue;
             List<Ref<EntityStore>> cars = new ArrayList<>();
@@ -254,7 +270,9 @@ final class Fleet implements Resource<EntityStore> {
                 offset = (cell.x()+.5-lead.x())*axis.x+(cell.z()+.5-lead.z())*axis.z;
             }
             var train = new Train(cells,direction,map,cars.size(),offset);
-            runs.add(new Run(train,cars,input==null ? null : input.rider()));
+            var formation = new Run(train,cars,input==null ? null : input.rider());
+            formation.rememberFacing(cars.size(),map,carts);
+            runs.add(formation);
         }
 
         var occupied = new HashSet<Cell>();
@@ -272,14 +290,14 @@ final class Fleet implements Resource<EntityStore> {
                 train.broken();
                 continue;
             }
-            run.passengers(riders,map);
+            run.passengers(riders);
             RiderInput input = players.get(run.driver);
             if (input != null && notified.add(run.driver))
                 tell(store,run.driver,"W beschleunigen · Loslassen zum Ausrollen · S bremsen und rückwärts · A/D an Weichen halten · /zug für Hilfe");
             var before = train.state();
             Controls keys = controls.get(run.driver);
             int turn = keys == null ? 0 : keys.turn();
-            if (input != null && keys != null && keys.takeStart() && train.speed() == 0) {
+            if (input != null && keys != null && keys.chooseAxis(train.speed() == 0)) {
                 for (int i=0; i<run.cars.size(); i++) {
                     if (riders.get(run.cars.get(i)) == input) {
                         train.face(i,map,input.lookX(),input.lookZ());
@@ -288,7 +306,7 @@ final class Fleet implements Resource<EntityStore> {
                 }
             }
             if (train.throttle(keys == null ? 0 : keys.pedal(),dt))
-                Collections.reverse(run.cars);
+                run.reverseOrder();
             // Reserve both sides of moving trains' edges, excluding this train's
             // own route. A rail in its history can now contain a parked cart.
             if (train.state() == Train.State.RUNNING) {
@@ -319,11 +337,11 @@ final class Fleet implements Resource<EntityStore> {
                 var car = run.cars.get(i);
                 var pose = train.pose(i, map);
                 var transform = carts.get(car);
-                wheels.roll(store,car,transform,pose,train.backing());
+                boolean rearward = run.facingRear.contains(car);
+                wheels.roll(store,car,transform,pose,rearward);
                 transform.getPosition().set(pose.x(), pose.y(), pose.z());
-                // Keep the cart and the camera facing the same way when backing up.
-                double pitch = train.backing() ? -pose.pitch() : pose.pitch();
-                double yaw = train.backing() ? Math.atan2(-Math.sin(pose.yaw()),-Math.cos(pose.yaw())) : pose.yaw();
+                double pitch = rearward ? -pose.pitch() : pose.pitch();
+                double yaw = rearward ? Math.atan2(-Math.sin(pose.yaw()),-Math.cos(pose.yaw())) : pose.yaw();
                 transform.getRotation().set((float)pitch,(float)yaw,0);
                 var rider = riders.get(car);
                 if (rider == null) continue;

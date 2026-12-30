@@ -8,6 +8,7 @@ final class Controls {
     private final EnumSet<Key> held = EnumSet.noneOf(Key.class);
 
     private boolean freshPedal;
+    private boolean hasForward;
 
     void set(Key key, boolean pressed) {
         if (pressed && (key == Key.Forward || key == Key.Back) && !held.contains(key)) freshPedal = true;
@@ -18,10 +19,13 @@ final class Controls {
     int pedal() { return axis(Key.Forward,Key.Back); }
     int turn() { return axis(Key.Right,Key.Left); }
 
-    boolean takeStart() {
-        boolean start = freshPedal && pedal() != 0;
+    /** Latch the view once on a fresh W press at rest. Releasing W while
+     * moving never arms a delayed turn. S stays relative to the chosen W axis. */
+    boolean chooseAxis(boolean stopped) {
+        boolean choose = stopped && freshPedal && pedal()!=0 && (pedal()>0 || !hasForward);
         freshPedal = false;
-        return start;
+        hasForward |= choose;
+        return choose;
     }
 
     void releasePedals() {

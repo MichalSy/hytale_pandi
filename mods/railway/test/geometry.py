@@ -2,15 +2,17 @@
 import itertools
 import json
 import math
+import os
 import struct
+import zipfile
 from pathlib import Path
 
 COMMON = Path(__file__).resolve().parents[1] / 'resources/Common'
 TILES = COMMON / 'Blocks/Tinkering/Rails'
 CUSTOM = COMMON / 'Blocks/PandiRailway'
 EPS = 0.0002
-WHEELS = {'WheelFL': (-9, 6.4, -6), 'WheelFR': (9, 6.4, -6),
-          'WheelRL': (-9, 6.4, 6), 'WheelRR': (9, 6.4, 6)}
+WHEELS = {'WheelFL': (9, 6.4, 6), 'WheelFR': (-9, 6.4, 6),
+          'WheelRL': (9, 6.4, -6), 'WheelRR': (-9, 6.4, -6)}
 
 
 def dot(a, b):
@@ -180,7 +182,7 @@ def check_wheel_poses(folder):
         clip = json.loads(file.read_text())
         assert clip['formatVersion'] == 1 and clip['duration'] > 0 and clip['holdLastKeyframe']
         assert clip['nodeAnimations'].keys() == WHEELS.keys(), f'{file.name}: wrong wheel targets'
-        # Forward is -Z. A no-slip wheel turns about -X, one revolution per pi/4 blocks.
+        # Slots run about -X. CartWheels counts down for forward travel (model +Z).
         half = -math.pi * index / steps
         expected = (math.sin(half), 0, 0, math.cos(half))
         for name, channels in clip['nodeAnimations'].items():
@@ -218,12 +220,79 @@ def check_wheel(pivot):
             treads.append((math.atan2(y, z), width, height))
     assert len(caps) == 2 and abs(sum(caps)) < EPS, f'{name}: expected two opposite wheel faces'
     assert len(treads) >= 8, f'{name}: incomplete wheel rim'
+    regions = {tuple(n['shape']['textureLayout']['front']['offset'].values())
+               for n in pivot['children'] if n['name'].startswith('Tread')}
+    assert len(regions)==len(treads), f'{name}: repeated tread texture'
     treads.sort()
     step = math.tau / len(treads)
     for i, (angle, width, height) in enumerate(treads):
         assert abs(width-(max(caps)-min(caps))) < EPS, f'{name}: tread and cap widths disagree'
         assert abs(height-8*math.sin(step/2)) < EPS, f'{name}: wrong tread chord length'
         assert abs(angle-treads[0][0]-i*step) < EPS, f'{name}: gap or overlap around rim'
+
+
+def check_leg_room(anchor):
+    """Measure the static knee pose on the installed player skeleton, including boot parts."""
+    home = Path(os.environ.get('HYTALE_HOME',Path.home()/'.var/app/com.hypixel.HytaleLauncher/data/Hytale'))
+    assets = home/'install/release/package/game/latest/Assets.zip'
+    pose = json.loads((COMMON/'Characters/Animations/PandiRailway/Kneel.blockyanim').read_text())
+    channels = pose['nodeAnimations']
+    assert set(channels)=={s+'-'+p for s in ('L','R') for p in ('Thigh','Calf','Foot')}
+    assert pose['holdLastKeyframe']
+    for node in channels.values():
+        assert not node['shapeVisible'] and not node['shapeStretch'], 'Keep rider cosmetics visible'
+        for prop in ('position','orientation'):
+            if node[prop]:
+                first,last = node[prop]
+                assert first['time']==0 and last['time']==pose['duration'] and first['delta']==last['delta']
+
+    def add(a,b):
+        return tuple(x+y for x,y in zip(a,b))
+
+    def apply(axes,point):
+        return tuple(dot(row,point) for row in zip(*axes))
+
+    def compose(axes,rotation):
+        return tuple(apply(axes,col) for col in basis(rotation))
+
+    joints = {}
+    def part(node,origin,axes):
+        name = node['name']
+        channel = channels.get(name,{})
+        offset = xyz(node['position'])
+        if channel.get('position'):
+            offset = add(offset,xyz(channel['position'][0]['delta']))
+        pivot = add(origin,apply(axes,offset))
+        axes = compose(axes,node['orientation'])
+        if channel.get('orientation'):
+            axes = compose(axes,channel['orientation'][0]['delta'])
+        shape = node['shape']
+        centre = add(pivot,apply(axes,xyz(shape['offset'])))
+        joints[name] = (centre,axes)
+        if shape['type']=='box':
+            size = xyz(shape['settings']['size'])
+            half = [a*abs(b)/2 for a,b in zip(size,xyz(shape['stretch']))]
+            for signs in itertools.product((-1,1),repeat=3):
+                x,y,z = add(centre,apply(axes,[a*b for a,b in zip(half,signs)]))
+                assert abs(x)<19 and abs(z)<19 and y>=30.4-EPS, f'{name} outside footwell: {x,y,z}'
+        for child in node.get('children',[]):
+            if child['name']!='Belly':
+                part(child,centre,axes)
+
+    with zipfile.ZipFile(assets) as archive:
+        def model(path):
+            return json.loads(archive.read('Common/'+path+'.blockymodel'))['nodes']
+        origin = next(n for n in model('Characters/Player') if n['name']=='Origin')
+        mount = next(n for n in origin['children'] if n['name']=='Mount-Attachment')
+        pelvis = next(n for n in mount['children'] if n['name']=='Pelvis')
+        # At vehicle scale 2, the player uses twice as many units per block.
+        part(pelvis,tuple(2*a for a in anchor),((1,0,0),(0,1,0),(0,0,1)))
+        for boot in ('Boots_Leather','HeavyBoots'):
+            for attachment in model('Cosmetics/Shoes/'+boot):
+                if attachment['name'] in joints:
+                    for child in attachment.get('children',[]):
+                        part(child,*joints[attachment['name']])
+    print('Kneeling rider and boots fit the static cart interior.')
 
 
 def check_cart(items):
@@ -263,7 +332,8 @@ def check_cart(items):
     check_faces(path, surfaces, dimensions)
     assert targets.keys() == WHEELS.keys() | {'Cart', 'Mount-Attachment'}, 'Missing cart anchor or wheel'
     for anchor in ('Cart', 'Mount-Attachment'):
-        assert math.dist(targets[anchor], (0, 24, 0)) < EPS, f'{anchor}: passenger seat off centre'
+        assert math.dist(targets[anchor], (0, 24.5, -4.5)) < EPS, f'{anchor}: incorrect seat anchor'
+    check_leg_room(targets['Cart'])
     check_wheel_poses(items / 'Wheels')
 
 

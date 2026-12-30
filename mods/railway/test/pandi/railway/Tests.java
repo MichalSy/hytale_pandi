@@ -115,19 +115,20 @@ public class Tests {
         var keys = new Controls();
         train.board();
         for (var look : List.of(S,N)) {
-            var expected = key==Controls.Key.Forward ? look : look.back();
+            var expected = key==Controls.Key.Forward ? look : N;
             keys.set(key,true);
-            assert keys.takeStart();
-            train.face(1,HILL,look.x,look.z);
+            boolean choose = keys.chooseAxis(true);
+            assert choose == (look==S || key==Controls.Key.Forward);
+            if (choose) train.face(1,HILL,look.x,look.z);
             for (int i=0; i<12; i++) {
                 if (i==6) {
                     // A fresh press while rolling must not reset the direction.
                     keys.set(key,false);
                     keys.set(key,true);
-                    assert keys.takeStart();
+                    assert !keys.chooseAxis(false);
                     train.face(1,HILL,look.back().x,look.back().z);
                 }
-                assert !keys.takeStart();
+                assert !keys.chooseAxis(true);
                 double z = train.pose(1,HILL).z();
                 train.throttle(keys.pedal(),.05);
                 train.tick(.05,HILL,keys.turn(),Set.of());

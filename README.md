@@ -10,7 +10,7 @@ Eigenständige Mods für Hytale Release 0.8.3. Jedes Thema hat einen eigenen Ord
 
 Die Mod verleiht auch bereits verlegten Gleisen Holzschwellen, Stahlprofile und Messingbeschläge. Gerade, Links- und Rechtskurven, Kreuzungen, Steigungen und Weichen haben dieselbe Spurweite.
 
-Steige mit **F** ein. Schau entlang der Strecke in die gewünschte Fahrtrichtung, halte **W** zum Beschleunigen und lass zum Ausrollen los. **S** bremst und fährt bei längerem Halten rückwärts. Halte an der Weiche **A** für links oder **D** für rechts. Am Gleisende hält der Zug. Beim Auffahren auf eine stehende Lore hält er an und kuppelt sie automatisch an. Drücke **W** oder **S** erneut, um gemeinsam weiterzufahren. Die neuen Schienenteile findest du an der Werkbank unter **Tüfteln**.
+Steige mit **F** ein. Schau im Stand in die gewünschte Fahrtrichtung, halte **W** zum Beschleunigen und lass zum Ausrollen los. Die Lore dreht sich beim Einstieg und beim Richtungswechsel nicht um. Erst nach einem Halt entscheidet ein neuer Druck auf **W** wieder anhand der Blickrichtung. **S** bremst und fährt bei längerem Halten rückwärts. Halte an der Weiche **A** für links oder **D** für rechts. Am Gleisende hält der Zug. Beim Auffahren auf eine stehende Lore hält er an und kuppelt sie automatisch an. Drücke **W** oder **S** erneut, um gemeinsam weiterzufahren. Die neuen Schienenteile findest du an der Werkbank unter **Tüfteln**.
 
 ## Pandi's Playground Mod
 

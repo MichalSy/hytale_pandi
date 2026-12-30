@@ -38,10 +38,14 @@ import org.joml.Vector3f;
  * Each scenario builds rails in the test world and shuts down its server when complete.
  */
 public class Smoke extends JavaPlugin {
+    private static final float NORTH = 0, SOUTH = (float) Math.PI;
+    private static final int SEAT_END = 161;
+    private static final String KNEEL = "PandiRailKneel";
     private static final boolean TWO = "1".equals(System.getenv("TWO"));
     private final Clock clock = new Clock();
     private final Set<String> problems = new LinkedHashSet<>();
-    private final List<Ref<EntityStore>> riders = new ArrayList<>();
+    private final Map<Ref<EntityStore>, RiderCheck> riders = new LinkedHashMap<>();
+    private final Map<Ref<EntityStore>, CartCheck> carts = new LinkedHashMap<>();
 
     public Smoke(JavaPluginInit init) {
         super(init);
@@ -59,9 +63,8 @@ public class Smoke extends JavaPlugin {
             if (store != target)
                 return;
             elapsed += Math.min(.15, dt);
-            if (elapsed + 1e-6 < .1 * (step + 1))
-                return;
-            int current = ++step;
+            // Observe orientation and wheel phase every tick, even between 100 ms input steps.
+            int current = elapsed + 1e-6 < .1 * (step + 1) ? 0 : ++step;
             // Do entity queries outside the ECS iteration, on the same world thread.
             store.getExternalData().getWorld().execute(() -> {
                 if (target == store)
@@ -105,14 +108,27 @@ public class Smoke extends JavaPlugin {
             case "coupling" -> coupling(store, blocks);
             default -> throw new IllegalArgumentException("Expected CASE=seat or CASE=coupling");
         };
-        int end = "seat".equals(scenario) ? 70 : 109;
+        int end = "seat".equals(scenario) ? SEAT_END : 109;
         clock.sample = step -> {
             try {
+                carts.forEach((car, check) -> check.observe(store, car));
+                if (step == 0)
+                    return;
                 section.resetActiveTimer();
+                // Leave both simulated players alive long enough to observe dismount cleanup.
+                if (step > end) {
+                    if (step == end + 3) {
+                        riders.forEach((rider, check) -> check.verify(store, rider, false));
+                        finish(null);
+                    }
+                    return;
+                }
                 sample.accept(step);
                 verifySeats(store);
-                if (step == end)
-                    finish(null);
+                if (step == end) {
+                    for (var rider : riders.keySet())
+                        store.removeComponent(rider, MountedComponent.getComponentType());
+                }
             } catch (Throwable error) {
                 finish(error);
             }
@@ -127,7 +143,7 @@ public class Smoke extends JavaPlugin {
             problems.add(failure.toString());
         }
         try {
-            for (var rider : riders) {
+            for (var rider : riders.keySet()) {
                 if (rider.isValid())
                     rider.getStore().tryRemoveComponent(rider, PlayerRef.getComponentType());
             }
@@ -137,12 +153,52 @@ public class Smoke extends JavaPlugin {
         }
     }
 
+    /** Snapshot the network model before mounting, including each rider's individual clothing colour. */
+    private record RiderCheck(int mountedStep, com.hypixel.hytale.protocol.Model original,
+                              List<com.hypixel.hytale.protocol.packets.entities.PlayAnimation> updates) {
+        void verify(Store<EntityStore> store, Ref<EntityStore> rider, boolean mounted) {
+            var model = store.getComponent(rider, ModelComponent.getComponentType()).getModel();
+            var current = model.toPacket();
+            if (!Objects.equals(original.assetId, current.assetId) || !Objects.equals(original.path, current.path)
+                    || !Objects.equals(original.texture, current.texture) || original.scale != current.scale
+                    || !Objects.equals(original.gradientSet, current.gradientSet)
+                    || !Objects.equals(original.gradientId, current.gradientId)
+                    || !Arrays.equals(original.attachments, current.attachments))
+                throw new AssertionError("player appearance changed, mounted=" + mounted);
+
+            var active = store.getComponent(rider, ActiveAnimationComponent.getComponentType());
+            String status = active == null ? null : active.getActiveAnimations()[AnimationSlot.Status.ordinal()];
+            var pose = current.animationSets.get(KNEEL);
+            int entity = store.getComponent(rider,NetworkId.getComponentType()).getId();
+            if (updates.isEmpty() || updates.getLast().entityId != entity
+                    || !Objects.equals(updates.getLast().animationId, mounted ? KNEEL : null))
+                throw new AssertionError("incorrect pose packet for local rider, mounted=" + mounted);
+            if (mounted) {
+                if (!KNEEL.equals(status) || pose == null || pose.animations == null || pose.animations.length == 0
+                        || !model.getAnimationSetMap().containsKey(KNEEL))
+                    throw new AssertionError("missing kneeling pose, status=" + status);
+            } else {
+                if (store.getComponent(rider, MountedComponent.getComponentType()) != null || KNEEL.equals(status)
+                        || model.getAnimationSetMap().containsKey(KNEEL)
+                        || !original.animationSets.equals(current.animationSets))
+                    throw new AssertionError("player model not restored after dismount, status=" + status);
+                System.out.println("SMOKE restored model=" + current.assetId + " status=" + status);
+            }
+        }
+    }
+
     private void verifySeats(Store<EntityStore> store) {
-        for (var rider : riders) {
+        for (var rider : riders.keySet()) {
             var seat = store.getComponent(rider, MountedComponent.getComponentType());
             if (seat == null || seat.getMovementControllerType() != MovementControllerType.Passenger
                     || !"Cart".equals(seat.getAnchorNodeName()))
                 problems.add("missing Cart anchor or Passenger controller");
+            var check = riders.get(rider);
+            // Allow the model update to reach the tracker before requiring a live pose.
+            if (clock.step >= check.mountedStep() + 3)
+                check.verify(store, rider, true);
+            if (clock.step == check.mountedStep() + 3)
+                System.out.println("SMOKE mounted model=" + check.original().assetId + " status=" + KNEEL);
         }
         store.forEachChunk(ModelComponent.getComponentType(),
                 (ArchetypeChunk<EntityStore> chunk, CommandBuffer<EntityStore> _) -> {
@@ -154,11 +210,11 @@ public class Smoke extends JavaPlugin {
                 });
     }
 
-    Ref<EntityStore> spawn(Store<EntityStore> s, int z) {
+    Ref<EntityStore> spawn(Store<EntityStore> s, int z, float yaw) {
         var h = EntityStore.REGISTRY.newHolder();
         var m = Model.createRandomScaleModel(ModelAsset.getAssetMap().getAsset("Minecart"));
         h.addComponent(TransformComponent.getComponentType(),
-                new TransformComponent(new Vector3d(10.5, 250.1, z + .5), new Rotation3f()));
+                new TransformComponent(new Vector3d(10.5, 250.1, z + .5), new Rotation3f(0, yaw, 0)));
         h.ensureComponent(UUIDComponent.getComponentType());
         h.addComponent(PersistentModel.getComponentType(), new PersistentModel(m.toReference()));
         h.addComponent(ModelComponent.getComponentType(), new ModelComponent(m));
@@ -167,43 +223,80 @@ public class Smoke extends JavaPlugin {
         h.ensureComponent(Interactable.getComponentType());
         h.putComponent(MinecartComponent.getComponentType(), new MinecartComponent("Rail_Kart"));
         var cart = s.addEntity(h, AddReason.SPAWN);
-        // Wheels are only sent to tracked entities. Match a normal networked cart even in a world without
-        // clients.
-        if (s.getComponent(cart, NetworkId.getComponentType()) == null)
-            s.addComponent(cart, NetworkId.getComponentType(),
-                    new NetworkId(s.getExternalData().takeNextNetworkId()));
+        ensureNetworkId(s, cart);
+        carts.put(cart, new CartCheck(z, yaw));
         return cart;
     }
-    /** Observe the server-side Status slot. Sampling can skip or repeat indices at speed. */
-    private final class WheelCheck {
-        private final Set<String> moving = new LinkedHashSet<>();
-        private final Set<String> stopped = new LinkedHashSet<>();
-        private final Set<String> backing = new LinkedHashSet<>();
-        void observe(Store<EntityStore> store, Ref<EntityStore> car, int step) {
-            // Sample only stable intervals to allow the model update and the first pose to land.
-            Set<String> samples = step >= 39 && step <= 68 ? moving
-                    : step >= 78 && step <= 86             ? stopped
-                    : step >= 90 && step <= 105            ? backing
-                                                           : null;
-            if (samples == null)
-                return;
+
+    // Both pose updates and wheel changes require networked entities even without any connected clients.
+    private static void ensureNetworkId(Store<EntityStore> store, Ref<EntityStore> entity) {
+        if (store.getComponent(entity, NetworkId.getComponentType()) == null)
+            store.addComponent(entity, NetworkId.getComponentType(),
+                    new NetworkId(store.getExternalData().takeNextNetworkId()));
+    }
+
+    /** Both test tracks run along Z. Each body must keep its own yaw, independent of the driver. */
+    private final class CartCheck {
+        final int startZ;
+        final float yaw;
+        final Vector3d previous;
+        int frame = -1;
+        int north, south, stopped;
+
+        CartCheck(int z, float yaw) {
+            this.startZ = z;
+            this.yaw = yaw;
+            this.previous = new Vector3d(10.5, 250.1, z + .5);
+        }
+
+        void observe(Store<EntityStore> store, Ref<EntityStore> car) {
+            var transform = store.getComponent(car, TransformComponent.getComponentType());
+            var position = transform.getPosition();
+            float actualYaw = transform.getRotation().yaw();
+            if (!(Math.cos(actualYaw - yaw) > .99999))
+                throw new AssertionError("cart at z=" + startZ + " flipped at t=" + clock.elapsed
+                        + " expected yaw=" + yaw + " got=" + actualYaw);
             var active = store.getComponent(car, ActiveAnimationComponent.getComponentType());
             String value =
                     active == null ? null : active.getActiveAnimations()[AnimationSlot.Status.ordinal()];
-            if (value == null || !value.matches("PandiWheel([0-9]|1[0-9]|2[0-3])")) {
-                problems.add("missing wheel status " + value);
+            // The unplayed base pose is valid until the first visible motion.
+            if (frame < 0 && value == null && previous.distance(position) < .1)
                 return;
-            }
+            if (value == null || !value.matches("PandiWheel([0-9]|1[0-9]|2[0-3])"))
+                throw new AssertionError("cart at z=" + startZ + " missing wheel status " + value);
             var model = store.getComponent(car, ModelComponent.getComponentType()).getModel();
             if (!model.getAnimationSetMap().containsKey(value))
                 problems.add("unregistered wheel status " + value);
-            samples.add(value);
+            int next = Integer.parseInt(value.substring("PandiWheel".length()));
+            if (frame >= 0) {
+                double dz = position.z - previous.z;
+                // A north-facing body decrements going north. A south-facing one does the opposite.
+                // Use the 3D distance on a grade. Each rounded endpoint can contribute half a frame.
+                double circumference = Math.PI * (8.0 / 64) * model.getScale();
+                double delta = Math.copySign(previous.distance(position), dz * Math.cos(yaw));
+                double expected = 24 * delta / circumference;
+                double error = Math.IEEEremainder(next - frame - expected, 24);
+                if (!(Math.abs(error) <= 1.00001) || (dz == 0 && next != frame))
+                    throw new AssertionError("cart at z=" + startZ + " wheel phase at t=" + clock.elapsed
+                            + " yaw=" + yaw + " dz=" + dz + " expected delta=" + expected
+                            + " got=" + frame + " -> " + next);
+                if (dz == 0)
+                    stopped++;
+                // Count only non-ambiguous signed changes, excluding half-turns and wrap aliasing.
+                if (Math.abs(expected) > 1 && Math.abs(expected) < 11) {
+                    if (dz < 0) north++;
+                    if (dz > 0) south++;
+                }
+            }
+            frame = next;
+            previous.set(position);
         }
-        void check() {
-            System.out.println("SMOKE wheel states moving=" + moving.size() + " stopped=" + stopped
-                    + " reverse=" + backing.size());
-            if (moving.size() < 2 || backing.size() < 2 || stopped.size() != 1)
-                problems.add("wheel state transitions");
+
+        void check(boolean travelsNorth, boolean stopsAfterMotion) {
+            System.out.println("SMOKE cart z=" + startZ + " fixed yaw=" + yaw + " wheel checks north="
+                    + north + " south=" + south + " stopped=" + stopped);
+            if (south < 2 || (travelsNorth && north < 2) || (stopsAfterMotion && stopped < 2))
+                problems.add("insufficient wheel checks for cart at z=" + startZ);
         }
     }
 
@@ -211,19 +304,24 @@ public class Smoke extends JavaPlugin {
     IntConsumer coupling(Store<EntityStore> store, BlockSection block) {
         int rail = BlockType.getAssetMap().getIndex("Rail");
         for (int z = 3; z <= 28; z++) block.set(10, 250, z, rail, 0, 0);
-        var c1 = spawn(store, 21);
-        var c2 = spawn(store, 22);
-        var c3 = spawn(store, 7);
+        var c1 = spawn(store, 21, NORTH);
+        var c2 = spawn(store, 22, NORTH);
+        var c3 = spawn(store, 7, SOUTH);
         var prev = new double[] {21.5, 22.5, 7.5};
         var times = new double[110];
         var pos = new double[110];
-        var rider = mount(store, c1, 21);
+        // Board facing opposite the cart. Only turn north once seated.
+        var rider = mount(store, c1, 21, SOUTH);
         var inputHolder = new Player();
-        var wheels = new WheelCheck();
         return step -> {
+            if (step == 3) {
+                var head = store.getComponent(rider, HeadRotation.getComponentType()).getRotation().yaw();
+                if (!(Math.cos(head) < -.99))
+                    problems.add("missing south look at boarding");
+                look(rider, NORTH);
+            }
             if (step == 4 && TWO)
-                mount(store, c2, 22);
-            wheels.observe(store, c1, step);
+                mount(store, c2, 22, NORTH);
             var p1 = store.getComponent(c1, TransformComponent.getComponentType()).getPosition();
             var p2 = store.getComponent(c2, TransformComponent.getComponentType()).getPosition();
             var p3 = store.getComponent(c3, TransformComponent.getComponentType()).getPosition();
@@ -295,7 +393,10 @@ public class Smoke extends JavaPlugin {
             if (step == 99 && pos[99] - pos[86] < 1.5)
                 problems.add("insufficient reverse motion");
             if (step == 109) {
-                wheels.check();
+                carts.get(c1).check(true, true);
+                carts.get(c2).check(true, true);
+                // The coupled south-facing car only starts moving when S is pressed.
+                carts.get(c3).check(false, false);
                 // Forward input opposes existing reverse velocity. Stop sampling before direction reversal.
                 double brake = acceleration(times, pos, 105, 107, 107, 109);
                 System.out.printf(Locale.ROOT, "SMOKE reverseDistance=%.4f brakeAcceleration=%.4f%n",
@@ -353,20 +454,31 @@ public class Smoke extends JavaPlugin {
         dispatcher.dispatch(event);
         System.out.println("SMOKE dispatched " + event.getActionId() + " " + event.getTrigger());
     }
-    Ref<EntityStore> mount(Store<EntityStore> store, Ref<EntityStore> cart, int z) {
+    Ref<EntityStore> mount(Store<EntityStore> store, Ref<EntityStore> cart, int z, float yaw) {
         var h = EntityStore.REGISTRY.newHolder();
         h.ensureComponent(UUIDComponent.getComponentType());
+        var base = Model.createUnitScaleModel(ModelAsset.getAssetMap().getAsset("Player"));
+        var outfit = Arrays.copyOf(base.getAttachments(), base.getAttachments().length + 1);
+        outfit[outfit.length - 1] = new ModelAttachment("Cosmetics/Pants/Pants_Slim.blockymodel",
+                "Cosmetics/Pants/Pants_Slim_Textures/Jean_Ultrafaded_Greyscale.png",
+                "Jean_Generic", riders.isEmpty() ? "Blue" : "BluePastel", 1);
+        var model = base.withAttachments(outfit, base.getConditionalAttachmentIds());
+        h.addComponent(ModelComponent.getComponentType(), new ModelComponent(model));
         h.addComponent(TransformComponent.getComponentType(),
-                new TransformComponent(new Vector3d(10.5, 250.1, z + .5), new Rotation3f()));
-        h.addComponent(HeadRotation.getComponentType(), new HeadRotation());
-        // A simulated rider has no live network connection. Outgoing packets are intentionally discarded.
+                new TransformComponent(new Vector3d(10.5, 250.1, z + .5), new Rotation3f(0, yaw, 0)));
+        h.addComponent(HeadRotation.getComponentType(), new HeadRotation(new Rotation3f(0, yaw, 0)));
+        // Capture the local rider's status messages without a live client.
+        var updates = new ArrayList<com.hypixel.hytale.protocol.packets.entities.PlayAnimation>();
         var player = new PlayerRef(h, UUID.randomUUID(), "SimRail" + z,
                 "en-US", new com.hypixel.hytale.server.core.io.PacketHandler(null, null) {
                     public String getIdentifier() {
                         return "smoke";
                     }
                     public void accept(com.hypixel.hytale.protocol.ToServerPacket p) {}
-                    public void writeNoCache(com.hypixel.hytale.protocol.ToClientPacket p) {}
+                    public void writeNoCache(com.hypixel.hytale.protocol.ToClientPacket p) {
+                        if (p instanceof com.hypixel.hytale.protocol.packets.entities.PlayAnimation animation
+                                && animation.slot == AnimationSlot.Status) updates.add(animation);
+                    }
                     public void write(com.hypixel.hytale.protocol.ToClientPacket p) {}
                     public boolean writePacket(com.hypixel.hytale.protocol.ToClientPacket p, boolean cache) {
                         return true;
@@ -374,8 +486,9 @@ public class Smoke extends JavaPlugin {
                 }, new ChunkTracker());
         h.ensureComponent(PlayerInput.getComponentType());
         var rider = store.addEntity(h, AddReason.SPAWN);
+        ensureNetworkId(store, rider);
         player.addedToStore(rider);
-        riders.add(rider);
+        riders.put(rider, new RiderCheck(clock.step, model.toPacket().clone(), updates));
         store.addComponent(rider, PlayerRef.getComponentType(), player);
         store.addComponent(rider, MountedComponent.getComponentType(),
                 MountedComponent.forEntity(
@@ -391,7 +504,7 @@ public class Smoke extends JavaPlugin {
                 .getComponent(rider, PlayerInput.getComponentType())
                 .queue(new PlayerInput.SetHead(head));
     }
-    /** Two north-facing carts. Turn south before W, turn back while holding W, then brake with S. */
+    /** Opposite-facing carts. W uses the current view at rest and keeps its direction while rolling. */
     IntConsumer seat(Store<EntityStore> store, BlockSection block) {
         // Keep the five ascending rails and both plateaus within y=224..255.
         int rail = BlockType.getAssetMap().getIndex("Rail");
@@ -400,18 +513,18 @@ public class Smoke extends JavaPlugin {
         for (int z = 1; z < 10; z++) block.set(10, 250, z, rail, 0, 0);
         for (int z = 10; z < 15; z++) block.set(10, 250 + z - 10, z, ramp, south, 0);
         for (int z = 15; z < 30; z++) block.set(10, 255, z, rail, 0, 0);
-        var c1 = spawn(store, 5);
-        var c2 = spawn(store, 4);
-        var rider = mount(store, c1, 5);
+        var c1 = spawn(store, 5, NORTH);
+        var c2 = spawn(store, 4, SOUTH);
+        var rider = mount(store, c1, 5, NORTH);
 
         var holder = new Player();
-        final int end = 70;
-        var times = new double[end + 1];
-        var z1 = new double[end + 1];
+        var times = new double[SEAT_END + 1];
+        var z1 = new double[SEAT_END + 1];
+        var z2 = new double[SEAT_END + 1];
         var gaps = new ArrayList<Double>();
         return step -> {
             if (step == 4 && TWO)
-                mount(store, c2, 4);
+                mount(store, c2, 4, NORTH);
             var cart = store.getComponent(c1, TransformComponent.getComponentType());
             var p1 = cart.getPosition();
             var p2 = store.getComponent(c2, TransformComponent.getComponentType()).getPosition();
@@ -419,10 +532,11 @@ public class Smoke extends JavaPlugin {
             var yaw = cart.getRotation().yaw();
             times[step] = clock.elapsed;
             z1[step] = p1.z;
+            z2[step] = p2.z;
             if (step == 5) {
                 if (Math.cos(yaw) < .99 || Math.cos(head) < .99)
                     problems.add("initial pose not north");
-                look(rider, (float) Math.PI);
+                look(rider, SOUTH);
             }
             if (step <= 12 && Math.abs(p1.z - 5.5) > .001)
                 problems.add("movement before W");
@@ -434,15 +548,26 @@ public class Smoke extends JavaPlugin {
             if (step == 22) {
                 if (p1.z < 6.2)
                     problems.add("W did not travel south");
-                look(rider, 0f);
+                look(rider, NORTH);
+            }
+            // Look back and briefly release W. Both speed samples are on the lower plateau.
+            if (step == 24)
+                key(rider, holder, "Forward", false);
+            if (step == 27)
+                key(rider, holder, "Forward", true);
+            if (step == 30) {
+                double coast = -forwardSpeed(times, z1, 24, 27);
+                double resumed = -forwardSpeed(times, z1, 27, 30);
+                System.out.printf(Locale.ROOT, "SMOKE looking north, south speed coast=%.3f W=%.3f%n",
+                        coast, resumed);
+                if (!(coast > 2 && resumed > coast + .1))
+                    problems.add("W did not resume accelerating south while rolling");
             }
             if (step >= 25 && step <= 52) {
                 if (Math.cos(head) < .99)
                     problems.add("north look not received while moving");
                 if (z1[step] + 1e-5 < z1[step - 1])
                     problems.add("turned around after head movement");
-                if (Math.cos(yaw) > -.99)
-                    problems.add("cart yaw left south heading while moving");
             }
             double gap = p1.distance(p2);
             if (p1.z > 10.05 && p1.z < 14.95 && p2.z > 10.05 && p2.z < 14.95) {
@@ -461,7 +586,7 @@ public class Smoke extends JavaPlugin {
                 key(rider, holder, "Forward", false);
                 key(rider, holder, "Back", true);
             }
-            if (step == end) {
+            if (step == 70) {
                 key(rider, holder, "Back", false);
                 double before = -forwardSpeed(times, z1, 48, 52), early = -forwardSpeed(times, z1, 52, 55),
                        late = -forwardSpeed(times, z1, 55, 58), reverse = -forwardSpeed(times, z1, 65, 70);
@@ -471,7 +596,40 @@ public class Smoke extends JavaPlugin {
                 if (!(before > early && early > late && late > 0 && reverse < 0))
                     problems.add("S failed to brake then reverse");
             }
-            if (step % 3 == 0 || step == 5 || step == 22 || step == 52 || step == end)
+            // Coast to a complete stop twice. Check both bodies stay still before each restart.
+            if ((step >= 115 && step <= 118) || (step >= 149 && step <= 153)) {
+                if (Math.abs(z1[step] - z1[step - 1]) > 1e-6 || Math.abs(z2[step] - z2[step - 1]) > 1e-6)
+                    problems.add("train did not settle before restart");
+            }
+            if (step == 118) {
+                // S recently moved north. W must now use north instead of its old south direction.
+                if (!(Math.cos(head) > .99 && z1[70] - p1.z > 2))
+                    problems.add("missing north look or coast before restart");
+                key(rider, holder, "Forward", true);
+            }
+            if (step == 123) {
+                key(rider, holder, "Forward", false);
+                if (!(z1[118] - p1.z > .1 && z2[118] - p2.z > .1))
+                    problems.add("W failed to restart north after coasting to rest");
+            }
+            if (step == 150)
+                look(rider, SOUTH);
+            if (step == 153) {
+                // This time both the last motion and the last W pointed north.
+                if (!(Math.cos(head) < -.99 && z1[123] - p1.z > .3))
+                    problems.add("missing south look or coast before second restart");
+                key(rider, holder, "Forward", true);
+            }
+            if (step == SEAT_END) {
+                key(rider, holder, "Forward", false);
+                if (!(p1.z - z1[153] > .3 && p2.z - z2[153] > .3))
+                    problems.add("W failed to restart south after turning at rest");
+                carts.get(c1).check(true, true);
+                carts.get(c2).check(true, true);
+                System.out.printf(Locale.ROOT, "SMOKE restart dz north=%.3f south=%.3f%n",
+                        z1[123] - z1[118], p1.z - z1[153]);
+            }
+            if (step % 3 == 0 || step == 5 || step == 22 || step == 52 || step == SEAT_END)
                 System.out.printf(Locale.ROOT,
                         "SMOKE step=%d sim=%.3f z1=%.4f y1=%.4f z2=%.4f y2=%.4f gap=%.5f head=%.3f "
                         + "yaw=%.3f%n",
