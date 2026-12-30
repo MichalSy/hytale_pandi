@@ -1,0 +1,52 @@
+{
+  "TranslationProperties": {"Name": "server.items.Rail_Kart.name"},
+  "Icon": "Icons/ItemsGenerated/Rail_Kart.png",
+  "IconProperties": {"Scale": 0.595, "Translation": [0.1, -19.1], "Rotation": [22.5, 45, 22.5]},
+  "Categories": ["Furniture.Benches"],
+  "Tags": {"Type": ["Rail"]},
+  "Set": "Furniture_Jungle",
+  "MaxStack": 1,
+  "PlayerAnimationsId": "Item",
+  "BlockType": {
+    "DrawType": "Model",
+    "CustomModel": "Items/PandiRailway/Cart.blockymodel",
+    "CustomModelTexture": [{"Texture": "Items/PandiRailway/Cart.png", "Weight": 1}],
+    "Material": "Solid",
+    "VariantRotation": "NESW",
+    "HitboxType": "Minecart",
+    "BlockParticleSetId": "Metal",
+    "ParticleColor": "#5c646d",
+    "TextureComputedColor": "#1A1D23",
+    "BlockSoundSetId": "Metal",
+    "PhysicalMaterialId": "Metal",
+    "Gathering": {"Breaking": {"GatherType": "SoftBlocks"}},
+    "Support": {"Down": [{"FaceType": "Full"}]}
+  },
+  "Recipe": {
+    "TimeSeconds": 2,
+    "Input": [{"ItemId": "Ingredient_Bar_Iron", "Quantity": 12}],
+    "BenchRequirement": [
+      {"Type": "Crafting", "Id": "Workbench", "Categories": ["Workbench_Tinkering"]}
+    ]
+  },
+  "Interactions": {
+    "Primary": "Block_Primary",
+    "Secondary": {
+      "Tags": {"Type": ["Rail_Kart"]},
+      "Interactions": [
+        {
+          "Type": "SpawnMinecart",
+          "Model": "Minecart",
+          "CartInteractions": {
+            "Use": {
+              "Interactions": [
+                {"Type": "Mount", "AnchorNodeNames": ["Mount-Attachment"], "MovementControllerType": "Minecart"}
+              ]
+            }
+          },
+          "Next": {"Type": "ModifyInventory", "RequiredGameMode": "Adventure", "AdjustHeldItemQuantity": -1}
+        }
+      ]
+    }
+  }
+}

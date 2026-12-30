@@ -11,10 +11,14 @@ import com.hypixel.hytale.protocol.AnimationSlot;
 import com.hypixel.hytale.protocol.ApplyLookType;
 import com.hypixel.hytale.protocol.AttachedToType;
 import com.hypixel.hytale.protocol.ClientCameraView;
+import com.hypixel.hytale.protocol.InputKey;
 import com.hypixel.hytale.protocol.InteractionType;
 import com.hypixel.hytale.protocol.MovementControllerType;
 import com.hypixel.hytale.protocol.PlayerSkin;
+import com.hypixel.hytale.protocol.RotationType;
+import com.hypixel.hytale.protocol.ServerCameraSettings;
 import com.hypixel.hytale.protocol.ToClientPacket;
+import com.hypixel.hytale.protocol.packets.camera.CameraShakeEffect;
 import com.hypixel.hytale.protocol.packets.camera.SetServerCamera;
 import com.hypixel.hytale.protocol.packets.entities.PlayAnimation;
 import com.hypixel.hytale.server.core.*;
@@ -30,12 +34,17 @@ import com.hypixel.hytale.server.core.command.system.basecommands.CommandBase;
 import com.hypixel.hytale.server.core.cosmetics.CosmeticsModule;
 import com.hypixel.hytale.server.core.entity.UUIDComponent;
 import com.hypixel.hytale.server.core.entity.entities.Player;
+import com.hypixel.hytale.server.core.event.events.ecs.InventoryActiveSlotRequestEvent;
+import com.hypixel.hytale.server.core.inventory.InventoryComponent;
+import com.hypixel.hytale.server.core.inventory.ItemStack;
+import com.hypixel.hytale.server.core.inventory.container.SimpleItemContainer;
 import com.hypixel.hytale.server.core.event.events.player.PlayerInputActionEvent;
 import com.hypixel.hytale.server.core.modules.entity.component.*;
 import com.hypixel.hytale.server.core.modules.entity.player.*;
 import com.hypixel.hytale.server.core.modules.entity.tracker.NetworkId;
 import com.hypixel.hytale.server.core.modules.interaction.BlockHarvestUtils;
 import com.hypixel.hytale.server.core.modules.interaction.Interactions;
+import com.hypixel.hytale.server.core.modules.interaction.interaction.config.RootInteraction;
 import com.hypixel.hytale.server.core.plugin.*;
 import com.hypixel.hytale.server.core.universe.*;
 import com.hypixel.hytale.server.core.universe.world.*;
@@ -61,11 +70,14 @@ public class Smoke extends JavaPlugin {
     private static final int SEAT_END = 161;
     private static final String ANIMATIONS = "PandiRailway";
     private static final String KNEEL = "PandiRailKneel";
+    private static final String REVERSE = KNEEL + "Reverse";
+    private static final Set<String> POSES = Set.of(KNEEL, REVERSE);
     private static final boolean TWO = "1".equals(System.getenv("TWO"));
     private final Clock clock = new Clock();
     private final Set<String> problems = new LinkedHashSet<>();
     private final Map<Ref<EntityStore>, RiderCheck> riders = new LinkedHashMap<>();
     private final Map<Ref<EntityStore>, CartCheck> carts = new LinkedHashMap<>();
+    private BendCheck bendView;
 
     public Smoke(JavaPluginInit init) {
         super(init);
@@ -125,12 +137,20 @@ public class Smoke extends JavaPlugin {
     }
 
     private void run(World world, Ref<ChunkStore> ref, Ref<ChunkStore> east) {
+        if (RootInteraction.getAssetMap().getAsset("Pandi_Rail_Seated") == null)
+            throw new AssertionError("missing seated hand binding");
+        var cartPreview = BlockType.getAssetMap().getAsset("Rail_Kart");
+        if (cartPreview == null || !"Items/PandiRailway/Cart.blockymodel".equals(cartPreview.getCustomModel()))
+            throw new AssertionError("incorrect minecart item preview");
         var asset = ItemPlayerAnimations.getAssetMap().getAsset(ANIMATIONS);
-        var pose = asset == null ? null : asset.getAnimations().get(KNEEL);
-        if (pose == null || asset.getAnimations().size() != 1 || !pose.looping
-                || !"Characters/Animations/PandiRailway/Kneel.blockyanim".equals(pose.thirdPerson)
-                || !pose.thirdPerson.equals(pose.thirdPersonMoving))
-            throw new AssertionError("missing looping third-person animation " + ANIMATIONS + "/" + KNEEL);
+        if (asset == null || !asset.getAnimations().keySet().equals(POSES))
+            throw new AssertionError("expected forward and reverse kneeling poses in " + ANIMATIONS);
+        for (String id : POSES) {
+            var pose = asset.getAnimations().get(id);
+            String path = "Characters/Animations/PandiRailway/" + id.substring("PandiRail".length()) + ".blockyanim";
+            if (pose == null || !pose.looping || !path.equals(pose.thirdPerson) || !path.equals(pose.thirdPersonMoving))
+                throw new AssertionError("missing looping third-person animation " + ANIMATIONS + "/" + id);
+        }
         var store = world.getEntityStore().getStore();
         var chunks = world.getChunkStore().getStore();
         chunks.tryRemoveComponent(ref, ChunkStore.REGISTRY.getNonTickingComponentType());
@@ -167,17 +187,24 @@ public class Smoke extends JavaPlugin {
             default -> throw new IllegalArgumentException("Expected CASE=seat or CASE=coupling");
         };
         int end = "seat".equals(scenario) ? SEAT_END : 109;
+        var afterDismount = new HashMap<Ref<EntityStore>,Integer>();
         clock.sample = step -> {
             try {
                 carts.forEach((car, check) -> check.observe(store, car));
                 riders.forEach((rider, check) -> check.verifyAppearance(store, rider));
+                if (bendView != null)
+                    bendView.observe(store);
                 if (step == 0)
                     return;
                 section.resetActiveTimer();
-                // Leave both simulated players alive long enough to observe dismount cleanup.
+                // Leave the simulated players alive long enough to observe dismount cleanup.
                 if (step > end) {
                     if (step == end + 3) {
-                        riders.forEach((rider, check) -> check.verifyPacket(store, rider, false));
+                        riders.forEach((rider, check) -> {
+                            check.verifyPacket(store, rider, false);
+                            if (check.views().size() != afterDismount.get(rider))
+                                throw new AssertionError("only an active camera needs one release on dismount");
+                        });
                         finish(null);
                     }
                     return;
@@ -185,8 +212,10 @@ public class Smoke extends JavaPlugin {
                 sample.accept(step);
                 verifySeats(store);
                 if (step == end) {
-                    for (var rider : riders.keySet())
+                    riders.forEach((rider, check) -> {
+                        afterDismount.put(rider, check.views().size() + (check.assisted() ? 1 : 0));
                         store.removeComponent(rider, MountedComponent.getComponentType());
+                    });
                 }
             } catch (Throwable error) {
                 finish(error);
@@ -234,7 +263,7 @@ public class Smoke extends JavaPlugin {
     /** Riding is a transient Action packet. Player components and their contents must be untouched. */
     private record RiderCheck(int mountedStep, ModelComponent model, PlayerSkinComponent skin,
                               com.hypixel.hytale.protocol.Model original, PlayerSkin originalSkin,
-                              List<PlayAnimation> updates, List<SetServerCamera> views) {
+                              List<PlayAnimation> updates, List<SetServerCamera> views, boolean lockedBefore) {
         void verifyAppearance(Store<EntityStore> store, Ref<EntityStore> rider) {
             if (store.getComponent(rider, ModelComponent.getComponentType()) != model
                     || store.getComponent(rider, PlayerSkinComponent.getComponentType()) != skin)
@@ -254,34 +283,157 @@ public class Smoke extends JavaPlugin {
                 throw new AssertionError("rider animations changed outside the Action packet");
         }
 
-        void verifyPacket(Store<EntityStore> store, Ref<EntityStore> rider, boolean mounted) {
-            if (views.size() != (mounted ? 1 : 2))
-                throw new AssertionError("unexpected camera changes " + views.size());
-            var camera = views.getFirst();
-            var view = camera.cameraSettings;
-            if (camera.clientCameraView != ClientCameraView.Custom || !camera.isLocked || view == null
-                    || !view.isFirstPerson || view.attachedToType != AttachedToType.LocalPlayer
-                    || !view.eyeOffset || !view.followAttachedEntity || view.distance != 0
-                    || view.applyLookType != ApplyLookType.LocalPlayerLookOrientation || !view.allowPitchControls
-                    || view.positionLerpSpeed != 1 || !(view.rotationLerpSpeed > 0 && view.rotationLerpSpeed < .5))
-                throw new AssertionError("expected first-person look smoothing without seat lag");
+        PlayAnimation action(Store<EntityStore> store, Ref<EntityStore> rider) {
             int entity = store.getComponent(rider, NetworkId.getComponentType()).getId();
             // The same viewer may also receive the other passenger's pose.
-            var packet = updates.reversed().stream().filter(p -> p.entityId == entity).findFirst().orElse(null);
-            if (packet == null || packet.slot != AnimationSlot.Action
-                    || !Objects.equals(packet.animationId, mounted ? KNEEL : null)
-                    || !Objects.equals(packet.itemAnimationsId, mounted ? ANIMATIONS : null))
-                throw new AssertionError("incorrect local rider Action packet, mounted=" + mounted);
-            if (!mounted) {
-                var reset = views.getLast();
-                if (reset.clientCameraView != ClientCameraView.Custom || reset.isLocked || reset.cameraSettings != null)
-                    throw new AssertionError("ride camera not released");
-                System.out.println("SMOKE centred seat, camera rotation blend=" + view.rotationLerpSpeed
-                        + " and dismount reset verified");
-                if (store.getComponent(rider, MountedComponent.getComponentType()) != null)
-                    throw new AssertionError("rider did not dismount");
-                System.out.println("SMOKE dismounted with unchanged model and skin, Action stopped");
+            return updates.reversed().stream().filter(p -> p.entityId == entity).findFirst()
+                    .orElseThrow(() -> new AssertionError("no local rider Action"));
+        }
+
+        boolean assisted() {
+            return !views.isEmpty() && views.getLast().isLocked;
+        }
+
+        static ServerCameraSettings assistedView(SetServerCamera packet) {
+            var view = packet.cameraSettings;
+            if (packet.clientCameraView != ClientCameraView.Custom || !packet.isLocked || view == null
+                    || !view.isFirstPerson || view.distance != 0 || view.attachedToType != AttachedToType.LocalPlayer
+                    || view.rotationType != RotationType.Custom || view.applyLookType != ApplyLookType.LocalPlayerLookOrientation
+                    || !view.eyeOffset || !view.allowPitchControls
+                    || view.rotation == null || !Float.isFinite(view.rotation.yaw) || !Float.isFinite(view.rotation.pitch)
+                    || !Float.isFinite(view.rotation.roll))
+                throw new AssertionError("expected assisted first-person view: " + packet);
+            return view;
+        }
+
+        ServerCameraSettings customView() {
+            if (!assisted()) throw new AssertionError("missing assist for rider mounted at step " + mountedStep);
+            return assistedView(views.getLast());
+        }
+
+        // The native camera receives no selection packets. Each assist must end with exactly one reset.
+        int verifyReleases() {
+            boolean active = false;
+            int releases = 0;
+            for (var packet : views) {
+                if (packet.isLocked) {
+                    assistedView(packet);
+                    active = true;
+                } else {
+                    if (!active || packet.clientCameraView != ClientCameraView.Custom || packet.cameraSettings != null)
+                        throw new AssertionError("unexpected camera reset: " + packet);
+                    active = false;
+                    releases++;
+                }
             }
+            if (active) throw new AssertionError("camera still active for rider mounted at step " + mountedStep);
+            return releases;
+        }
+
+        void untouched() {
+            if (!views.isEmpty())
+                throw new AssertionError("unexpected camera packet for rider mounted at step " + mountedStep + ": " + views.getFirst());
+        }
+
+        void nativeLook(Store<EntityStore> store, Ref<EntityStore> rider, double yaw, double pitch) {
+            untouched();
+            var head = store.getComponent(rider, HeadRotation.getComponentType()).getRotation();
+            if (Math.abs(Math.IEEEremainder(head.yaw() - yaw, 2*Math.PI)) > .001 || Math.abs(head.pitch() - pitch) > .001)
+                throw new AssertionError("native head look expected " + yaw + "/" + pitch + ", got " + head);
+        }
+
+        void slope(boolean uphill) {
+            var rotation = customView().rotation;
+            double signedPitch = uphill ? rotation.pitch : -rotation.pitch;
+            // This grade rises to the south. The two passengers look in opposite directions.
+            if (!(Math.cos(rotation.yaw - (uphill ? SOUTH : NORTH)) > .98 && signedPitch > .35 && signedPitch < .95))
+                throw new AssertionError("wrong grade view uphill=" + uphill + " yaw=" + rotation.yaw
+                        + " pitch=" + rotation.pitch + " mounted at step " + mountedStep);
+            System.out.printf(Locale.ROOT, "SMOKE grade rider=%d uphill=%s yaw=%.3f pitch=%.3f%n",
+                    mountedStep, uphill, rotation.yaw, rotation.pitch);
+        }
+
+        void verifyPacket(Store<EntityStore> store, Ref<EntityStore> rider, boolean mounted) {
+            boolean locked = store.getComponent(rider,PreventInventoryAccess.getComponentType()) != null;
+            if (locked != (mounted || lockedBefore))
+                throw new AssertionError("incorrect inventory lock on rider, mounted=" + mounted);
+            var bindings = store.getComponent(rider,Interactions.getComponentType());
+            if (bindings != null && bindings.isOverrideAll())
+                throw new AssertionError("global interaction override also blocks driving");
+            String swap = bindings == null ? null : bindings.getInteractionId(InteractionType.SwapFrom);
+            if (!Objects.equals(swap,mounted ? "Pandi_Rail_Seated" : lockedBefore ? "Block_Primary" : null))
+                throw new AssertionError("unexpected hotbar action, mounted=" + mounted + " swap=" + swap);
+            var bar = store.getComponent(rider,InventoryComponent.Hotbar.getComponentType());
+            if (mounted ? bar.getActiveItem() != null : bar.getActiveSlot() != 1)
+                throw new AssertionError("unexpected hand selection for mounted=" + mounted);
+            for (short i = 0; i < 9; i++) {
+                var stack = bar.getInventory().getItemStack(i);
+                if (stack == null || !stack.getItemId().equals("Rail") || stack.getQuantity() != i+1)
+                    throw new AssertionError("modified hotbar slot " + i);
+            }
+            var packet = action(store,rider);
+            if (packet.slot != AnimationSlot.Action
+                    || (mounted ? packet.animationId == null || !POSES.contains(packet.animationId) : packet.animationId != null)
+                    || !Objects.equals(packet.itemAnimationsId, mounted ? ANIMATIONS : null))
+                throw new AssertionError("incorrect local rider Action packet, mounted=" + mounted + " " + packet);
+            if (mounted) {
+                if (assisted()) customView();
+                return;
+            }
+            if (store.getComponent(rider, MountedComponent.getComponentType()) != null)
+                throw new AssertionError("rider did not dismount");
+            System.out.println("SMOKE dismounted with unchanged model and skin, Action stopped, camera releases=" + verifyReleases());
+        }
+    }
+
+    /** Measure both quarter turns at tick resolution. Simulate the interpolated yaw reported by the real client. */
+    private final class BendCheck {
+        final Ref<EntityStore> cart, rider;
+        double rightLag, leftLag, previousYaw, lastTurn = Double.NEGATIVE_INFINITY;
+        boolean northStart, east, northEnd;
+
+        BendCheck(Ref<EntityStore> cart, Ref<EntityStore> rider) {
+            this.cart = cart;
+            this.rider = rider;
+        }
+
+        void observe(Store<EntityStore> store) {
+            var check = riders.get(rider);
+            var body = store.getComponent(cart, TransformComponent.getComponentType());
+            double yaw = Math.IEEEremainder(body.getRotation().yaw(),2*Math.PI);
+            if (Math.abs(yaw - previousYaw) > .00001) lastTurn = clock.elapsed;
+            boolean custom = check.assisted();
+            if (!custom && clock.elapsed - lastTurn < .4)
+                throw new AssertionError("native view before the turn settled at " + clock.elapsed);
+            // Both the native straights and the assisted turns stay in first person.
+            double view = custom ? check.customView().rotation.yaw
+                    : store.getComponent(rider, HeadRotation.getComponentType()).getRotation().yaw();
+            view = Math.IEEEremainder(view,2*Math.PI);
+            // A delayed, interpolated Passenger packet rarely matches an exact server yaw step.
+            look(rider,(float)(previousYaw*.25+yaw*.75));
+            previousYaw = yaw;
+            if (view < -Math.PI/2 - .0001 || view > .0001)
+                throw new AssertionError("camera overshot S-bend at t=" + clock.elapsed + " yaw=" + view);
+            if (!custom && body.getPosition().z() > 17 && Math.abs(yaw) < .02 && Math.abs(view) < .08)
+                northStart = true;
+            if (custom) {
+                if (body.getPosition().x() < 5)
+                    rightLag = Math.max(rightLag,view - yaw);
+                else
+                    leftLag = Math.max(leftLag,yaw - view);
+            } else if (Math.abs(yaw + Math.PI/2) < .02 && Math.abs(view + Math.PI/2) < .14)
+                east = true;
+            if (!custom && east && body.getPosition().z() < 14 && Math.abs(yaw) < .02 && Math.abs(view) < .08)
+                northEnd = true;
+        }
+
+        void verify() {
+            if (riders.get(rider).verifyReleases() != 2)
+                throw new AssertionError("expected one camera release after each turn");
+            System.out.printf(Locale.ROOT, "SMOKE S-bend north=%s east=%s northEnd=%s lagRight=%.3f lagLeft=%.3f%n",
+                    northStart, east, northEnd, rightLag, leftLag);
+            if (!northStart || !east || !northEnd || rightLag < .10 || leftLag < .10)
+                throw new AssertionError("camera must trail both turns and settle on the new heading");
         }
     }
 
@@ -311,7 +463,7 @@ public class Smoke extends JavaPlugin {
                 check.verifyPacket(store, rider, true);
             if (clock.step == check.mountedStep() + 3)
                 System.out.println("SMOKE mounted model=" + check.original().assetId
-                        + " Action=" + ANIMATIONS + "/" + KNEEL);
+                        + " Action=" + ANIMATIONS + "/" + check.action(store,rider).animationId);
         }
         store.forEachChunk(ModelComponent.getComponentType(),
                 (ArchetypeChunk<EntityStore> chunk, CommandBuffer<EntityStore> _) -> {
@@ -324,10 +476,14 @@ public class Smoke extends JavaPlugin {
     }
 
     Ref<EntityStore> spawn(Store<EntityStore> s, int z, float yaw) {
+        return spawn(s,10,z,yaw);
+    }
+
+    Ref<EntityStore> spawn(Store<EntityStore> s, int x, int z, float yaw) {
         var h = EntityStore.REGISTRY.newHolder();
         var m = Model.createRandomScaleModel(ModelAsset.getAssetMap().getAsset("Minecart"));
         h.addComponent(TransformComponent.getComponentType(),
-                new TransformComponent(new Vector3d(10.5, CART_Y, z + .5), new Rotation3f(0, yaw, 0)));
+                new TransformComponent(new Vector3d(x + .5, CART_Y, z + .5), new Rotation3f(0, yaw, 0)));
         h.ensureComponent(UUIDComponent.getComponentType());
         h.addComponent(PersistentModel.getComponentType(), new PersistentModel(m.toReference()));
         h.addComponent(ModelComponent.getComponentType(), new ModelComponent(m));
@@ -337,7 +493,7 @@ public class Smoke extends JavaPlugin {
         h.putComponent(MinecartComponent.getComponentType(), new MinecartComponent("Rail_Kart"));
         var cart = s.addEntity(h, AddReason.SPAWN);
         ensureNetworkId(s, cart);
-        carts.put(cart, new CartCheck(z, yaw));
+        if (x == 10) carts.put(cart, new CartCheck(z, yaw));
         return cart;
     }
 
@@ -432,6 +588,14 @@ public class Smoke extends JavaPlugin {
                 place(10, TRACK_Y + (graded ? Math.clamp(z - 10, 0, 5) : 0), z);
             if (!graded) return;
             checkItems();
+            // Allow a full second at top speed for the first turn to settle before the second.
+            for (int z=16; z<=21; z++) place(1,TRACK_Y,z);
+            for (int x=2; x<7; x++) place(x,TRACK_Y,16);
+            for (int z=11; z<=16; z++) place(7,TRACK_Y,z);
+            // Separate third-person route with two bends and a two-block climb.
+            for (int z=24; z<=28; z++) place(13,TRACK_Y,z);
+            for (int x=14; x<17; x++) place(x,TRACK_Y,24);
+            for (int z=18; z<=24; z++) place(17,TRACK_Y + Math.clamp(22-z,0,2),z);
             // Ascend at the boundary between two 32-block sections.
             for (int x=29; x<=34; x++) place(x, TRACK_Y + (x>=32 ? 1 : 0), 25);
             // The western corner at (21,6) has a straight segment to the south and another to the east.
@@ -503,6 +667,10 @@ public class Smoke extends JavaPlugin {
                     expect(10, TRACK_Y + (graded ? 5 : 0), 28, "Buffer", N);
                     if (!graded) return true;
                     for (int z = 10; z < 15; z++) expect(10, TRACK_Y + z - 10, z, "Slope", S);
+                    expect(13, TRACK_Y, 24, "Corner", S | E);
+                    expect(17, TRACK_Y, 24, "Corner", W | N);
+                    expect(17, TRACK_Y, 22, "Slope", N);
+                    expect(17, TRACK_Y + 1, 21, "Slope", N);
                     expect(21, TRACK_Y, 6, "Corner", S | E);
                     expect(26, TRACK_Y, 6, "Corner", S | W);
                     expect(21, TRACK_Y, 7, "Rail", N | S);
@@ -606,58 +774,50 @@ public class Smoke extends JavaPlugin {
         }
     }
 
-    /** Inspect the tracked loops on the carts. Pull and Brake are spatial one-shots, not components. */
+    /** Simulated riders aren't in PlayerSpatialSystem. Test cadence in Tests.rollingSounds. */
     private static final class TrainAudioCheck {
-        private static final List<String> BANDS = List.of("Slow", "Medium", "Fast");
         private final Map<Integer, String> events = new HashMap<>();
-        private final List<String> acceleration = new ArrayList<>();
 
         TrainAudioCheck() {
             var assets = SoundEvent.getAssetMap();
-            for (String name : List.of("Slow", "Medium", "Fast", "Pull", "Brake")) {
+            for (String old : List.of("Slow", "Medium", "Fast"))
+                if (assets.getAsset("SFX_Pandi_Rail_" + old) != null)
+                    throw new AssertionError("obsolete rolling loop still registered: " + old);
+            for (String name : List.of("Roll", "Pull", "Brake", "Impact")) {
                 String id = "SFX_Pandi_Rail_" + name;
                 int index = assets.getIndexOrDefault(id, 0);
                 var sound = assets.getAsset(id);
-                if (index <= 0 || sound == null || sound.getLayers() == null || sound.getLayers().length == 0
-                        || sound.getMaxDistance() <= 0 || events.put(index, name) != null)
+                if (index <= 0 || sound == null || sound.getLayers() == null || sound.getLayers().length != 1
+                        || sound.getMaxDistance() <= 0 || sound.getSpatialBlend() <= 0 || events.put(index, name) != null)
                     throw new AssertionError("invalid spatial sound " + id);
-                boolean looping = false;
-                for (var layer : sound.getLayers()) {
-                    if (layer.getFiles() == null || layer.getFiles().length == 0)
-                        throw new AssertionError("missing sound files for " + id);
-                    looping |= layer.isLooping();
+                var layer = sound.getLayers()[0];
+                var files = layer.getFiles();
+                if (layer.isLooping() || files == null || files.length == 0)
+                    throw new AssertionError("expected finite sound clips for " + id);
+                if (name.equals("Impact") && (files.length != 1 || !"Sounds/PandiRailway/Impact.ogg".equals(files[0])))
+                    throw new AssertionError("missing buffer impact");
+                if (name.equals("Roll")) {
+                    if (layer.getRoundRobinHistorySize() < 1 || layer.getRoundRobinHistorySize() >= files.length)
+                        throw new AssertionError("invalid rolling clip rotation");
+                    for (String file : files)
+                        if (!file.startsWith("Sounds/PandiRailway/Roll/") || !file.endsWith(".ogg"))
+                            throw new AssertionError("expected a short roll segment, got " + file);
                 }
-                if (looping != BANDS.contains(name))
-                    throw new AssertionError("wrong looping flag for " + id);
             }
         }
 
         void observe(Store<EntityStore> store, List<Ref<EntityStore>> cars, int step) {
-            String band = null;
             for (var car : cars) {
                 var audio = store.getComponent(car, AudioComponent.getComponentType());
                 if (audio == null) continue;
                 for (int id : audio.getSoundEventIds()) {
                     String sound = events.get(id);
-                    if (sound == null) continue; // Unrelated audio is allowed.
-                    if (!BANDS.contains(sound) || band != null || (step <= 68 && car.equals(cars.getLast())))
-                        throw new AssertionError("unexpected train audio " + sound + " at step " + step);
-                    band = sound;
+                    if (sound != null)
+                        throw new AssertionError("persistent train audio " + sound + " at step " + step);
                 }
             }
-            // Check stable intervals, allowing for startup, coupling and speed thresholds.
-            boolean stopped = step <= 35 || (step >= 78 && step <= 86);
-            boolean moving = (step >= 39 && step <= 68) || (step >= 90 && step <= 105);
-            if ((stopped && band != null) || (moving && band == null))
-                throw new AssertionError("train audio at step " + step + " expected "
-                        + (stopped ? "silence" : "one loop") + ", got " + band);
-            if (step <= 58 && band != null && (acceleration.isEmpty() || !band.equals(acceleration.getLast())))
-                acceleration.add(band);
-            if (step == 105) {
-                if (!acceleration.equals(BANDS))
-                    throw new AssertionError("wrong audio progression during acceleration: " + acceleration);
-                System.out.println("SMOKE audio " + acceleration + ", coast, coupled stop and reverse verified");
-            }
+            if (step == 105)
+                System.out.println("SMOKE audio spatial one-shots registered, no persistent sounds on carts");
         }
     }
 
@@ -683,6 +843,26 @@ public class Smoke extends JavaPlugin {
             }
             if (step == 4 && TWO)
                 mount(store, c2, 22, NORTH);
+            // Look sideways from each parked pose and again at speed. Only the camera should turn.
+            if (step == 17) look(rider,SOUTH);
+            if (step == 27) look(rider,NORTH);
+            if (step == 10 || step == 20 || step == 45) {
+                String expected = step == 20 ? REVERSE : KNEEL;
+                if (!expected.equals(riders.get(rider).action(store,rider).animationId))
+                    throw new AssertionError("wrong pose before sideways look at step " + step);
+                look(rider, (float)(step == 20 ? -Math.PI/2 : Math.PI/2), -.25f);
+            }
+            if (step == 13 || step == 23 || step == 48) {
+                var check = riders.get(rider);
+                double expectedYaw = step == 23 ? -Math.PI/2 : Math.PI/2;
+                check.nativeLook(store,rider,expectedYaw,-.25);
+                String expected = step == 23 ? REVERSE : KNEEL;
+                if (!expected.equals(check.action(store,rider).animationId))
+                    throw new AssertionError("body facing during native look at step " + step);
+                System.out.printf(Locale.ROOT,"SMOKE native free look step=%d body=%s yaw=%.3f pitch=-0.25%n",
+                        step,expected,expectedYaw);
+                look(rider, step == 23 ? SOUTH : NORTH);
+            }
             var p1 = store.getComponent(c1, TransformComponent.getComponentType()).getPosition();
             var p2 = store.getComponent(c2, TransformComponent.getComponentType()).getPosition();
             var p3 = store.getComponent(c3, TransformComponent.getComponentType()).getPosition();
@@ -755,6 +935,7 @@ public class Smoke extends JavaPlugin {
             if (step == 99 && pos[99] - pos[86] < 1.5)
                 problems.add("insufficient reverse motion");
             if (step == 109) {
+                for (var check : riders.values()) check.untouched();
                 carts.get(c1).check(true, true);
                 carts.get(c2).check(true, true);
                 // The coupled south-facing car only starts moving when S is pressed.
@@ -800,6 +981,8 @@ public class Smoke extends JavaPlugin {
         var definition = InputActionDefinition.getAssetMap().getAsset(id);
         if (definition == null || definition.isUnknown())
             throw new AssertionError("unknown input " + id);
+        if ("View".equals(name) && definition.getScancode() != InputKey.V)
+            throw new AssertionError("expected V for " + id);
         id = definition.getId();
         if (down)
             dispatch(PlayerInputActionEvent.Started.class,
@@ -817,6 +1000,10 @@ public class Smoke extends JavaPlugin {
         System.out.println("SMOKE dispatched " + event.getActionId() + " " + event.getTrigger());
     }
     Ref<EntityStore> mount(Store<EntityStore> store, Ref<EntityStore> cart, int z, float yaw) {
+        return mount(store,cart,z,yaw,null);
+    }
+
+    Ref<EntityStore> mount(Store<EntityStore> store, Ref<EntityStore> cart, int z, float yaw, Player switchBeforeMount) {
         var h = EntityStore.REGISTRY.newHolder();
         h.ensureComponent(UUIDComponent.getComponentType());
         var base = Model.createUnitScaleModel(ModelAsset.getAssetMap().getAsset("Player"));
@@ -831,7 +1018,8 @@ public class Smoke extends JavaPlugin {
         h.addComponent(ModelComponent.getComponentType(), modelComponent);
         h.addComponent(PlayerSkinComponent.getComponentType(), skin);
         h.addComponent(TransformComponent.getComponentType(),
-                new TransformComponent(new Vector3d(10.5, CART_Y, z + .5), new Rotation3f(0, yaw, 0)));
+                new TransformComponent(new Vector3d(store.getComponent(cart, TransformComponent.getComponentType()).getPosition()),
+                        new Rotation3f(0, yaw, 0)));
         h.addComponent(HeadRotation.getComponentType(), new HeadRotation(new Rotation3f(0, yaw, 0)));
         // Capture outgoing Action and camera packets without a live client.
         var updates = new ArrayList<PlayAnimation>();
@@ -848,29 +1036,49 @@ public class Smoke extends JavaPlugin {
                         if (p instanceof PlayAnimation animation && animation.slot == AnimationSlot.Action)
                             updates.add(animation.clone());
                         if (p instanceof SetServerCamera camera)
-                            views.add(camera);
+                            views.add(camera.clone());
+                        if (p instanceof CameraShakeEffect)
+                            problems.add("unexpected camera shake while riding");
                         return true;
                     }
                 }, new ChunkTracker());
         h.ensureComponent(PlayerInput.getComponentType());
+        var items = new SimpleItemContainer((short)9);
+        for (short i = 0; i < 9; i++) items.setItemStackForSlot(i,new ItemStack("Rail",i+1));
+        h.addComponent(InventoryComponent.Hotbar.getComponentType(),new InventoryComponent.Hotbar(items,(byte)1));
         var rider = store.addEntity(h, AddReason.SPAWN);
         ensureNetworkId(store, rider);
         player.addedToStore(rider);
         var check = new RiderCheck(clock.step, modelComponent, skin,
-                model.toPacket().clone(), skin.getPlayerSkin().clone(), updates, views);
+                model.toPacket().clone(), skin.getPlayerSkin().clone(), updates, views, switchBeforeMount != null);
         riders.put(rider, check);
         store.addComponent(rider, PlayerRef.getComponentType(), player);
+        if (switchBeforeMount != null) {
+            // A lock owned by the game mode must survive the entire ride.
+            store.addComponent(rider,PreventInventoryAccess.getComponentType(),PreventInventoryAccess.INSTANCE);
+            store.putComponent(rider,Interactions.getComponentType(),
+                    new Interactions(Map.of(InteractionType.SwapFrom,"Block_Primary")));
+            key(rider,switchBeforeMount,"View",true);
+            key(rider,switchBeforeMount,"View",false);
+            check.untouched();
+        }
         store.addComponent(rider, MountedComponent.getComponentType(),
                 MountedComponent.forEntity(
                         cart, 0, "Mount-Attachment", new Vector3f(), MovementControllerType.Minecart));
+        var swap = new InventoryActiveSlotRequestEvent(InventoryComponent.HOTBAR_SECTION_ID,1,(byte)2,false);
+        store.invoke(rider,swap);
+        if (!swap.isCancelled()) throw new AssertionError("allowed inventory change while seated");
         check.verifyAppearance(store, rider);
         return rider;
     }
 
     void look(Ref<EntityStore> rider, float yaw) {
+        look(rider, yaw, 0);
+    }
+
+    void look(Ref<EntityStore> rider, float yaw, float pitch) {
         // Use the same input queue that GamePacketHandler fills for the Passenger controller.
-        var head = new com.hypixel.hytale.protocol.Direction();
-        head.yaw = yaw;
+        var head = new com.hypixel.hytale.protocol.Direction(yaw,pitch,0);
         rider.getStore()
                 .getComponent(rider, PlayerInput.getComponentType())
                 .queue(new PlayerInput.SetHead(head));
@@ -880,6 +1088,12 @@ public class Smoke extends JavaPlugin {
         var c1 = spawn(store, 5, NORTH);
         var c2 = spawn(store, 4, SOUTH);
         var rider = mount(store, c1, 5, NORTH);
+        var driver = riders.get(rider);
+        var bend = spawn(store,1,20,NORTH);
+        var otherDriver = new Player();
+        var outside = spawn(store,13,27,NORTH);
+        var outsideDriver = new Player();
+        var outsideRider = mount(store,outside,27,NORTH,outsideDriver);
 
         var holder = new Player();
         var times = new double[SEAT_END + 1];
@@ -888,7 +1102,43 @@ public class Smoke extends JavaPlugin {
         var gaps = new ArrayList<Double>();
         return step -> {
             if (step == 4 && TWO)
-                mount(store, c2, 4, NORTH);
+                mount(store, c2, 4, SOUTH);
+            var passenger = TWO && step > 4
+                    ? store.getComponent(c2, MountedByComponent.getComponentType()).getPassengers().iterator().next()
+                    : null;
+            // V before mounting must also keep native third person through both bends and the climb.
+            riders.get(outsideRider).untouched();
+            if (step >= 10 && step <= 61)
+                look(outsideRider,store.getComponent(outside,TransformComponent.getComponentType()).getRotation().yaw());
+            if (step == 10 || step == 61)
+                key(outsideRider,outsideDriver,"Forward",step == 10);
+            if (step == 61) {
+                var end = store.getComponent(outside,TransformComponent.getComponentType()).getPosition();
+                if (end.distance(17.5,CART_Y+2,18.5) > .01)
+                    throw new AssertionError("third-person rider missed the upper buffer: " + end);
+                System.out.println("SMOKE V before mount: two turns and climb without camera packets");
+            }
+            // Both native V toggles, parked and rolling, must leave the camera alone.
+            if (step <= 27) {
+                driver.untouched();
+                if (passenger != null) riders.get(passenger).untouched();
+            }
+            if (step == 3 || step == 8 || step == 15 || step == 20)
+                key(rider, holder, "View", true);
+            if (step == 4 || step == 9 || step == 16 || step == 21)
+                key(rider, holder, "View", false);
+            if (step == 8)
+                bendView = new BendCheck(bend,mount(store,bend,20,NORTH));
+            if (step == 10 || step == 61)
+                key(bendView.rider,otherDriver,"Forward",step == 10);
+            if (step == 15) riders.get(bendView.rider).untouched();
+            if (step == 61) {
+                if (store.getComponent(bend,TransformComponent.getComponentType())
+                        .getPosition().distance(7.5,CART_Y,11.5) > .01)
+                    throw new AssertionError("camera cart missed end of S-bend");
+                bendView.verify();
+                bendView = null;
+            }
             var cart = store.getComponent(c1, TransformComponent.getComponentType());
             var p1 = cart.getPosition();
             var p2 = store.getComponent(c2, TransformComponent.getComponentType()).getPosition();
@@ -900,8 +1150,14 @@ public class Smoke extends JavaPlugin {
             if (step == 5) {
                 if (Math.cos(yaw) < .99 || Math.cos(head) < .99)
                     problems.add("initial pose not north");
-                look(rider, SOUTH);
+                if (!KNEEL.equals(driver.action(store,rider).animationId))
+                    throw new AssertionError("forward-facing rider did not kneel forward");
             }
+            // Turn after the second native V toggle.
+            if (step == 9) look(rider, SOUTH);
+            // Turn around before departure. Once rolling, only the view follows the head.
+            if (step >= 11 && step <= 52 && !REVERSE.equals(driver.action(store,rider).animationId))
+                throw new AssertionError("expected rear-facing kneel at step " + step);
             if (step <= 12 && Math.abs(p1.z - 5.5) > .001)
                 problems.add("movement before W");
             if (step == 12) {
@@ -928,7 +1184,8 @@ public class Smoke extends JavaPlugin {
                     problems.add("W did not resume accelerating south while rolling");
             }
             if (step >= 25 && step <= 52) {
-                if (Math.cos(head) < .99)
+                double expected = step == 43 || step == 44 ? .25 : NORTH;
+                if (Math.cos(head-expected) < .999)
                     problems.add("north look not received while moving");
                 if (z1[step] + 1e-5 < z1[step - 1])
                     problems.add("turned around after head movement");
@@ -942,6 +1199,21 @@ public class Smoke extends JavaPlugin {
                         || Math.abs(p2.y - CART_Y - (p2.z - 10)) > .005)
                     problems.add("cart left incline");
             }
+            // Each rider sees the slope in both directions. Wait for pitch to settle after looking around.
+            if (step == 42 || step == 158) {
+                if (!(p1.z > 10 && p1.z < 15 && p2.z > 10 && p2.z < 15))
+                    throw new AssertionError("expected both seats on the grade at step " + step);
+                driver.slope(step == 158);
+                if (TWO) riders.get(passenger).slope(step == 42);
+                if (step == 42) look(rider,.25f,-.1f);
+            }
+            if (step == 44) {
+                // The same native SetHead input must also reach the assisted slope camera.
+                var rotation = driver.customView().rotation;
+                if (Math.abs(rotation.yaw-.25) > .01 || Math.abs(rotation.pitch+.73) > .07)
+                    throw new AssertionError("lost free look on the slope: " + rotation);
+                look(rider,NORTH);
+            }
             if (step == 52) {
                 if (p1.z < 16 || Math.abs(p1.y - (CART_Y + 5)) > .01 || Math.abs(p2.y - (CART_Y + 5)) > .01)
                     problems.add("did not climb 5 blocks");
@@ -951,6 +1223,8 @@ public class Smoke extends JavaPlugin {
                 key(rider, holder, "Back", true);
             }
             if (step == 70) {
+                if (driver.verifyReleases() != 1 || (TWO && riders.get(passenger).verifyReleases() != 1))
+                    throw new AssertionError("native camera did not return after the climb");
                 key(rider, holder, "Back", false);
                 double before = -forwardSpeed(times, z1, 48, 52), early = -forwardSpeed(times, z1, 52, 55),
                        late = -forwardSpeed(times, z1, 55, 58), reverse = -forwardSpeed(times, z1, 65, 70);
@@ -976,8 +1250,10 @@ public class Smoke extends JavaPlugin {
                 if (!(z1[118] - p1.z > .1 && z2[118] - p2.z > .1))
                     problems.add("W failed to restart north after coasting to rest");
             }
-            if (step == 150)
+            if (step == 150) {
                 look(rider, SOUTH);
+                if (TWO) look(passenger, NORTH);
+            }
             if (step == 153) {
                 // This time both the last motion and the last W pointed north.
                 if (!(Math.cos(head) < -.99 && z1[123] - p1.z > .3))

@@ -1,7 +1,7 @@
 {
   "Group": "Pandi",
   "Name": "Pandi's Railway Mod",
-  "Version": "1.0.7",
+  "Version": "1.0.13",
   "Description": "One rail automatically forms bends, junctions, slopes and buffer stops for connected minecarts.",
   "Authors": [{"Name": "Pandi"}],
   "Website": "https://github.com/MichalSy/hytale_pandi",

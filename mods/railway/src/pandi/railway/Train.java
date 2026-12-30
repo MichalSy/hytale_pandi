@@ -27,7 +27,7 @@ final class Train {
     }
 
     static final double STOP_DISTANCE = 1.36;
-    private static final double MAX_SPEED = 5;
+    static final double MAX_SPEED = 5;
     private static final double ACCELERATION = 2.5;
     private static final double ROLLING_DRAG = .65;
     private static final double BRAKING = 6;
@@ -42,8 +42,6 @@ final class Train {
     private Dir heading;
     private double speed;
     private boolean reverseGear;
-    private boolean cruise;
-    private Integer choice;
     private State state = State.PAUSED;
 
     Train(List<Cell> cells, Dir direction, Track.Map map) {
@@ -90,10 +88,8 @@ final class Train {
         return approach == heading.back();
     }
     void reserve(Set<Cell> cells) { cells.addAll(state == State.RUNNING ? path : cells()); }
-    void choose(int turn) { choice = turn; }
-    void start() { cruise = true; state = State.RUNNING; }
     void stop() { halt(State.PAUSED); }
-    void board() { stop(); reverseGear = false; choice = null; }
+    void board() { stop(); reverseGear = false; }
     boolean backing() { return reverseGear; }
     double speed() { return speed; }
 
@@ -116,11 +112,10 @@ final class Train {
         position += edges[ahead.size()-1]-addedCars;
         count += addedCars;
         heading = path.get(1).towards(path.getFirst());
-        choice = null;
         stop();
     }
 
-    void reverse() {
+    private void reverse() {
         Collections.reverse(path);
         double total = edges[path.size()];
         position = total-(position+count-1);
@@ -128,17 +123,14 @@ final class Train {
         for (int i=0;i<edges.length;i++) reversed[i]=total-edges[path.size()-i];
         edges = reversed;
         heading = path.size()>1 ? path.get(1).towards(path.getFirst()) : heading.back();
-        choice = null;
         reverseGear = !reverseGear;
-        speed = 0;
-        start();
     }
 
     /** Brake to zero before exchanging the two ends of the train. */
     boolean throttle(int pedal, double dt) {
         dt = Math.min(dt,.15);
         if (pedal == 0) {
-            if (state == State.RUNNING && !cruise) {
+            if (state == State.RUNNING) {
                 speed = Math.max(0,speed-ROLLING_DRAG*dt);
                 if (speed == 0) stop();
             }
@@ -146,13 +138,11 @@ final class Train {
         }
         boolean change = (pedal < 0) != reverseGear;
         if (change && speed > 0) {
-            cruise = false;
             speed = Math.max(0,speed-BRAKING*dt);
             if (speed == 0) stop();
             return false;
         }
         if (change) reverse();
-        cruise = false;
         state = State.RUNNING;
         speed = Math.min(MAX_SPEED,speed + ACCELERATION*dt);
         return change;
@@ -179,7 +169,6 @@ final class Train {
 
     private State halt(State reason) {
         speed = 0;
-        cruise = false;
         return state = reason;
     }
 
@@ -203,14 +192,15 @@ final class Train {
 
     State tick(double dt, Track.Map map, int steering, Set<Cell> occupied, Clearance clearance) {
         if (!intact(map)) return halt(State.BROKEN);
+        // A repaired route is available for boarding and coupling even with no pedal held.
+        if (state == State.BROKEN) return halt(State.PAUSED);
         if (state != State.RUNNING) return state;
         dt = Math.min(dt,.15);
-        if (cruise) speed = Math.min(MAX_SPEED,speed + ACCELERATION*dt);
         double remaining = speed*dt;
         while (remaining > EPS) {
             Dir previous = heading;
             double oldPosition = position;
-            boolean extended = false, junction = false;
+            boolean extended = false;
             double limit = 0;
             State stopAtLimit = null;
             // A reversal can put an already planned route cell in front of us.
@@ -224,14 +214,13 @@ final class Train {
                     stopAtLimit = State.END;
                     limit = edges[1]/2;
                 } else {
-                    Dir preferred = heading.turn(choice == null ? steering : choice);
+                    Dir preferred = heading.turn(steering);
                     Dir direction = exits.contains(preferred) ? preferred :
                             exits.contains(heading) ? heading : exits.getFirst();
                     Cell candidate = map.neighbor(tip,direction);
                     if (path.contains(candidate)) return halt(State.BLOCKED);
                     contact = occupied.contains(candidate);
                     if (contact && !Double.isFinite(clearance.contact(tip,candidate))) return halt(State.BLOCKED);
-                    junction = exits.size()>1;
                     extended = true;
                     double fromEntry = position-edges[1];
                     path.addFirst(candidate);
@@ -263,7 +252,6 @@ final class Train {
                 }
                 return halt(State.BLOCKED);
             }
-            if (junction) choice = null;
             remaining -= (position-target)/rate;
             position = target;
             trim(map);

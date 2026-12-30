@@ -1,0 +1,35 @@
+{
+  "Parent": "SFX_Attn_Moderate",
+  "SpatialBlend": 1,
+  "MaxInstance": 16,
+  "StartAttenuationDistance": 4,
+  "MaxDistance": 22,
+  "Volume": -4,
+  "Pitch": 0,
+  "Layers": [
+    {
+      "Files": [
+        "Sounds/PandiRailway/Roll/01.ogg",
+        "Sounds/PandiRailway/Roll/02.ogg",
+        "Sounds/PandiRailway/Roll/03.ogg",
+        "Sounds/PandiRailway/Roll/04.ogg",
+        "Sounds/PandiRailway/Roll/05.ogg",
+        "Sounds/PandiRailway/Roll/06.ogg",
+        "Sounds/PandiRailway/Roll/07.ogg",
+        "Sounds/PandiRailway/Roll/08.ogg",
+        "Sounds/PandiRailway/Roll/09.ogg",
+        "Sounds/PandiRailway/Roll/10.ogg",
+        "Sounds/PandiRailway/Roll/11.ogg",
+        "Sounds/PandiRailway/Roll/12.ogg",
+        "Sounds/PandiRailway/Roll/13.ogg",
+        "Sounds/PandiRailway/Roll/14.ogg",
+        "Sounds/PandiRailway/Roll/15.ogg",
+        "Sounds/PandiRailway/Roll/16.ogg",
+        "Sounds/PandiRailway/Roll/17.ogg",
+        "Sounds/PandiRailway/Roll/18.ogg"
+      ],
+      "RoundRobinHistorySize": 5,
+      "Looping": false
+    }
+  ]
+}

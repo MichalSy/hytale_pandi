@@ -3,3 +3,4 @@ railway.controls.forward = Lore vorwärts
 railway.controls.back = Lore bremsen und rückwärts fahren
 railway.controls.left = Weiche links
 railway.controls.right = Weiche rechts
+railway.controls.view = Lorenansicht wechseln

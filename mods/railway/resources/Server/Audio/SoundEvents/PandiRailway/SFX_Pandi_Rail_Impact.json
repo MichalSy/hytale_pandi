@@ -4,15 +4,13 @@
   "MaxInstance": 8,
   "StartAttenuationDistance": 4,
   "MaxDistance": 22,
-  "Volume": -9,
-  "Pitch": -7,
+  "Volume": -4,
+  "Pitch": 0,
   "Layers": [
     {
       "Files": [
-        "Sounds/PandiRailway/Roll.ogg"
-      ],
-      "Looping": true,
-      "FadeIn": 0.045
+        "Sounds/PandiRailway/Impact.ogg"
+      ]
     }
   ]
 }

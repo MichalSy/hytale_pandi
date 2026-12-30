@@ -4,9 +4,7 @@ import com.hypixel.hytale.builtin.mounts.vehicle.MinecartComponent;
 import com.hypixel.hytale.component.Ref;
 import com.hypixel.hytale.component.Resource;
 import com.hypixel.hytale.component.Store;
-import com.hypixel.hytale.server.core.Message;
 import com.hypixel.hytale.server.core.modules.entity.component.TransformComponent;
-import com.hypixel.hytale.server.core.universe.PlayerRef;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 import pandi.railway.Track.Cell;
 import pandi.railway.Track.Dir;
@@ -18,6 +16,10 @@ final class Fleet implements Resource<EntityStore> {
     private final Map<Ref<EntityStore>,Controls> controls = new HashMap<>();
 
     void input(Ref<EntityStore> rider, Controls.Key key, boolean pressed) {
+        if (key == Controls.Key.View) {
+            if (pressed) poses.viewPressed(rider);
+            return;
+        }
         controls.computeIfAbsent(rider,_ -> new Controls()).set(key,pressed);
     }
 
@@ -25,7 +27,6 @@ final class Fleet implements Resource<EntityStore> {
     private final CartWheels wheels = new CartWheels();
     private final Set<Ref<EntityStore>> known = new HashSet<>();
     private final List<Run> runs = new ArrayList<>();
-    private final Set<Ref<EntityStore>> notified = new HashSet<>();
 
     @Override public Fleet clone() { return new Fleet(); }
 
@@ -79,33 +80,6 @@ final class Fleet implements Resource<EntityStore> {
             if (driver == null) train.board();
             driver = first.rider();
         }
-    }
-
-    String control(Ref<EntityStore> rider, String action) {
-        for (var run : runs) {
-            if (!rider.equals(run.driver)) continue;
-            var train = run.train;
-            return switch (action) {
-                case "start" -> { train.start(); yield "Der Zug fährt an."; }
-                case "stopp" -> { train.stop(); yield "Zug angehalten. Weiter mit /zug start."; }
-                case "zurueck" -> {
-                    train.reverse();
-                    run.reverseOrder();
-                    yield "Fahrtrichtung gewechselt.";
-                }
-                case "links", "rechts", "geradeaus" -> {
-                    train.choose(action.equals("links") ? -1 : action.equals("rechts") ? 1 : 0);
-                    yield "Nächste Weiche: " + action + ".";
-                }
-                default -> "Hilfe mit /zug";
-            };
-        }
-        return "Nur der Fahrer eines Zuges auf Schienen kann ihn steuern.";
-    }
-
-    private static void tell(Store<EntityStore> store, Ref<EntityStore> rider, String text) {
-        var player = store.getComponent(rider, PlayerRef.getComponentType());
-        if (player != null) player.sendMessage(Message.raw(text));
     }
 
     /** A stationary train can be approached from either end. Keep the two lists in travel order. */
@@ -194,13 +168,14 @@ final class Fleet implements Resource<EntityStore> {
             wheels.setup(store,ref);
             var input = RiderInput.read(store, ref);
             if (input == null) continue;
-            if ("Rail_Kart".equals(store.getComponent(ref,MinecartComponent.getComponentType()).getSourceItem()))
+            if ("Rail_Kart".equals(store.getComponent(ref,MinecartComponent.getComponentType()).getSourceItem())) {
                 seated.add(input.rider());
+                poses.read(store,input);
+            }
             riders.put(ref, input);
             players.put(input.rider(), input);
         }
         poses.update(store,seated);
-        notified.retainAll(players.keySet());
         controls.keySet().retainAll(players.keySet());
         boolean changed = !known.equals(carts.keySet());
         if (changed) {
@@ -211,7 +186,7 @@ final class Fleet implements Resource<EntityStore> {
         // Keep existing formations when riders get off. Re-evaluate newly placed pairs.
         runs.removeIf(run -> {
             boolean remove = !known.containsAll(run.cars) || (changed && run.driver == null && !run.departed);
-            if (remove) run.audio.stop(store);
+            if (remove) run.audio.stop();
             return remove;
         });
         if (riders.isEmpty() && !changed && runs.isEmpty()) return;
@@ -238,11 +213,7 @@ final class Fleet implements Resource<EntityStore> {
             RiderInput input = riders.get(ref);
             var transform = carts.get(ref);
             Cell here = map.locate(transform.getPosition());
-            if (here == null || (!ref.equals(parked.get(here)) && !ref.equals(onGrade.get(here)))) {
-                if (input != null && notified.add(input.rider()))
-                    tell(store,input.rider(),"Stelle den Wagen auf eine freie Schiene.");
-                continue;
-            }
+            if (here == null || (!ref.equals(parked.get(here)) && !ref.equals(onGrade.get(here)))) continue;
             double yaw = transform.getRotation().yaw();
             Dir direction = launchDirection(here,map,-Math.sin(yaw),-Math.cos(yaw));
             List<Cell> cells = couple(here,direction,map,parked.keySet());
@@ -276,6 +247,8 @@ final class Fleet implements Resource<EntityStore> {
             runs.add(formation);
         }
 
+        record Motion(boolean rolling, double speed) {}
+        var motion = new HashMap<Ref<EntityStore>,Motion>();
         var occupied = new HashSet<Cell>();
         var atRest = new HashSet<>(parked.values());
         for (var run : runs) {
@@ -286,16 +259,12 @@ final class Fleet implements Resource<EntityStore> {
             if (!runs.contains(run)) continue; // Already absorbed by another train this tick.
             var train = run.train;
             if (!train.intact(map)) {
-                if (run.driver != null && train.state()!=Train.State.BROKEN)
-                    tell(store,run.driver,"Gleis unterbrochen. Prüfe die Schienen und nutze /zug start.");
                 train.broken();
-                run.audio.stop(store);
+                run.audio.stop();
                 continue;
             }
             run.passengers(riders);
             RiderInput input = players.get(run.driver);
-            if (input != null && notified.add(run.driver))
-                tell(store,run.driver,"W beschleunigen · Loslassen zum Ausrollen · S bremsen und rückwärts · A/D an Weichen halten · /zug für Hilfe");
             var before = train.state();
             Controls keys = controls.get(run.driver);
             int turn = keys == null ? 0 : keys.turn();
@@ -311,6 +280,7 @@ final class Fleet implements Resource<EntityStore> {
             int pedal = keys == null ? 0 : keys.pedal();
             if (train.throttle(pedal,dt))
                 run.reverseOrder();
+            double approachSpeed = train.speed();
             // Reserve both sides of moving trains' edges, excluding this train's
             // own route. A rail in its history can now contain a parked cart.
             if (train.state() == Train.State.RUNNING) {
@@ -321,7 +291,7 @@ final class Fleet implements Resource<EntityStore> {
             var traffic = new Traffic(run,map,parked,carts,atRest);
             var state = train.tick(dt,map,turn,occupied,traffic);
             if (state == Train.State.COUPLED) {
-                if (traffic.dock.group != null) traffic.dock.group.audio.stop(store);
+                if (traffic.dock.group != null) traffic.dock.group.audio.stop();
                 traffic.couple();
             }
             run.audio.update(store,dt,previousSpeed,train.speed(),pedal);
@@ -329,16 +299,6 @@ final class Fleet implements Resource<EntityStore> {
             else atRest.addAll(run.cars);
             run.departed |= state == Train.State.RUNNING || state == Train.State.BLOCKED
                     || state == Train.State.END || state == Train.State.COUPLED;
-            if (state != before && input != null) {
-                String message = switch (state) {
-                    case END -> "Gleisende. Mit der Gegentaste zurückfahren.";
-                    case COUPLED -> "Angekuppelt. Zum Weiterfahren W oder S erneut drücken.";
-                    case BLOCKED -> "Gleis besetzt. Zum Zurückfahren die Gegentaste halten.";
-                    case BROKEN -> "Gleis unterbrochen. Prüfe die Schienen und nutze /zug start.";
-                    default -> null;
-                };
-                if (message != null) tell(store, run.driver, message);
-            }
             if (state == Train.State.BROKEN) continue;
             for (int i = 0; i < run.cars.size(); i++) {
                 var car = run.cars.get(i);
@@ -347,6 +307,7 @@ final class Fleet implements Resource<EntityStore> {
                 boolean rearward = run.facingRear.contains(car);
                 wheels.roll(store,car,transform,pose,rearward);
                 transform.getPosition().set(pose.x(), pose.y(), pose.z());
+                if (i == 0) run.audio.impact(store,transform.getPosition(),before,state,approachSpeed);
                 double pitch = rearward ? -pose.pitch() : pose.pitch();
                 double yaw = rearward ? Math.atan2(-Math.sin(pose.yaw()),-Math.cos(pose.yaw())) : pose.yaw();
                 transform.getRotation().set((float)pitch,(float)yaw,0);
@@ -354,10 +315,21 @@ final class Fleet implements Resource<EntityStore> {
                 if (rider == null) continue;
                 var passenger = store.getComponent(rider.rider(), TransformComponent.getComponentType());
                 if (passenger == null) continue;
-                if (seated.contains(rider.rider())) RideCamera.align(passenger,pose);
-                else passenger.setPosition(transform.getPosition());
+                if (seated.contains(rider.rider())) {
+                    RideCamera.align(passenger,pose);
+                    if (train.speed() > 0)
+                        motion.put(rider.rider(),new Motion(previousSpeed > 0,train.backing() ? -train.speed() : train.speed()));
+                } else passenger.setPosition(transform.getPosition());
             }
         }
+        // Handle stationary cars and interrupted lines too, even if a run was skipped.
+        riders.forEach((car,input) -> {
+            if (!seated.contains(input.rider())) return;
+            var rotation = carts.get(car).getRotation();
+            var ride = motion.get(input.rider());
+            poses.follow(store,input,dt,rotation.yaw(),rotation.pitch(),ride != null && ride.rolling(),
+                    ride == null ? 0 : ride.speed());
+        });
     }
 
     static Dir launchDirection(Cell cell, Track.Map map, double x, double z) {

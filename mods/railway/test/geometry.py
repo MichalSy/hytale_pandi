@@ -244,24 +244,55 @@ def check_wheel(pivot):
         assert abs(angle-treads[0][0]-i*step) < EPS, f'{name}: gap or overlap around rim'
 
 
-def check_leg_room(anchor):
-    """Measure the static knee pose on the installed player skeleton, including boot parts."""
-    home = Path(os.environ.get('HYTALE_HOME',Path.home()/'.var/app/com.hypixel.HytaleLauncher/data/Hytale'))
-    assets = home/'install/release/package/game/latest/Assets.zip'
-    pose = json.loads((COMMON/'Characters/Animations/PandiRailway/Kneel.blockyanim').read_text())
-    channels = pose['nodeAnimations']
-    assert set(channels)=={s+'-'+p for s in ('L','R') for p in ('Thigh','Calf','Foot')}
-    assert pose['holdLastKeyframe']
-    # Keep the torso centred. The legs alone use the old 4.5-unit setback at twice the resolution.
+def check_rider_pose(anchor, pad_height):
+    config = COMMON.parent/'Server/Item/Animations/PandiRailway.json'
+    animations = json.loads(config.read_text())['Animations']
+    assert set(animations) == {'PandiRailKneel','PandiRailKneelReverse'}
+
+    def load(name):
+        entry = animations['PandiRail'+name]
+        path = f'Characters/Animations/PandiRailway/{name}.blockyanim'
+        assert entry['ThirdPerson'] == entry['ThirdPersonMoving'] == path
+        assert entry['Looping'] and entry['BlendingDuration'] == .05
+        pose = json.loads((COMMON/path).read_text())
+        assert pose['holdLastKeyframe']
+        channels = pose['nodeAnimations']
+        for node in channels.values():
+            assert not node['shapeVisible'] and not node['shapeStretch'], 'Keep rider cosmetics visible'
+            for prop in ('position','orientation'):
+                if node[prop]:
+                    first,last = node[prop]
+                    assert first['time']==0 and last['time']==pose['duration'] and first['delta']==last['delta']
+        return channels
+
+    forward, reverse = load('Kneel'), load('KneelReverse')
+    # Never claim Origin, Mount-Attachment or Pelvis in the action slot.
+    assert set(forward)=={s+'-'+p for s in ('L','R') for p in ('Thigh','Calf','Foot')}
+    assert set(reverse) == set(forward) | {'Belly'}
+    assert not reverse['Belly']['position']
+    assert basis(reverse['Belly']['orientation'][0]['delta']) == ((-1,0,0),(0,1,0),(0,0,-1))
     for side in ('L', 'R'):
-        shift = channels[side+'-Thigh']['position']
+        shift = forward[side+'-Thigh']['position']
         assert shift and xyz(shift[0]['delta']) == (0, 0, -9), f'{side}-Thigh: incorrect knee position'
-    for node in channels.values():
-        assert not node['shapeVisible'] and not node['shapeStretch'], 'Keep rider cosmetics visible'
-        for prop in ('position','orientation'):
-            if node[prop]:
-                first,last = node[prop]
-                assert first['time']==0 and last['time']==pose['duration'] and first['delta']==last['delta']
+
+    home = Path(os.environ.get('HYTALE_HOME',Path.home()/'.var/app/com.hypixel.HytaleLauncher/data/Hytale'))
+    with zipfile.ZipFile(home/'install/release/package/game/latest/Assets.zip') as archive:
+        def model(path):
+            return json.loads(archive.read('Common/'+path+'.blockymodel'))['nodes']
+        origin = next(n for n in model('Characters/Player') if n['name']=='Origin')
+        boots = model('Cosmetics/Shoes/Boots_Leather') + model('Cosmetics/Shoes/HeavyBoots')
+
+    front = check_leg_room(anchor, forward, origin, boots)
+    rear = check_leg_room(anchor, reverse, origin, boots)
+    # Preserve the 1.0.8 clearance above the cushion in both directions.
+    assert abs(min(y for x,y,z in front) - pad_height - 2.9232) < EPS
+    for (x,y,z), turned in zip(front,rear,strict=True):
+        assert math.dist((-x,y,-z),turned) < EPS, 'Reverse seat changed leg height or placement'
+    print('Both seated poses retain the original boot clearance above the cushion.')
+
+
+def check_leg_room(anchor, channels, root, boots):
+    """Measure the static knee pose on the installed player skeleton, including boot parts."""
 
     def add(a,b):
         return tuple(x+y for x,y in zip(a,b))
@@ -273,10 +304,14 @@ def check_leg_room(anchor):
         return tuple(apply(axes,col) for col in basis(rotation))
 
     joints = {}
+    corners = []
     def part(node,origin,axes):
         name = node['name']
         channel = channels.get(name,{})
         offset = xyz(node['position'])
+        if name == 'Pelvis':
+            # Native passenger seating cancels the 45-unit Mount-Attachment offset.
+            offset = add(offset,(0,-45,0))
         if channel.get('position'):
             offset = add(offset,xyz(channel['position'][0]['delta']))
         pivot = add(origin,apply(axes,offset))
@@ -291,25 +326,20 @@ def check_leg_room(anchor):
             half = [a*abs(b)/2 for a,b in zip(size,xyz(shape['stretch']))]
             for signs in itertools.product((-1,1),repeat=3):
                 x,y,z = add(centre,apply(axes,[a*b for a,b in zip(half,signs)]))
-                assert abs(x)<19 and abs(z)<19 and y>=30.4-EPS, f'{name} outside footwell: {x,y,z}'
+                assert max(abs(x),abs(z)) < 19, f'{name} touches cart wall: {x,y,z}'
+                if name != 'Pelvis':
+                    corners.append((x,y,z))
         for child in node.get('children',[]):
             if child['name']!='Belly':
                 part(child,centre,axes)
 
-    with zipfile.ZipFile(assets) as archive:
-        def model(path):
-            return json.loads(archive.read('Common/'+path+'.blockymodel'))['nodes']
-        origin = next(n for n in model('Characters/Player') if n['name']=='Origin')
-        mount = next(n for n in origin['children'] if n['name']=='Mount-Attachment')
-        pelvis = next(n for n in mount['children'] if n['name']=='Pelvis')
-        # At vehicle scale 2, the player uses twice as many units per block.
-        part(pelvis,tuple(2*a for a in anchor),((1,0,0),(0,1,0),(0,0,1)))
-        for boot in ('Boots_Leather','HeavyBoots'):
-            for attachment in model('Cosmetics/Shoes/'+boot):
-                if attachment['name'] in joints:
-                    for child in attachment.get('children',[]):
-                        part(child,*joints[attachment['name']])
-    print('Kneeling rider and boots fit the static cart interior.')
+    # At vehicle scale 2, the player uses twice as many units per block.
+    part(root,tuple(2*a for a in anchor),((1,0,0),(0,1,0),(0,0,1)))
+    assert math.dist(joints['Pelvis'][0], (0,55,0)) < EPS, 'Rider has lost the native seat height'
+    for attachment in boots:
+        for child in attachment.get('children',[]):
+            part(child,*joints[attachment['name']])
+    return corners
 
 
 def check_cart(items):
@@ -350,7 +380,9 @@ def check_cart(items):
     assert targets.keys() == WHEELS.keys() | {'Cart', 'Mount-Attachment'}, 'Missing cart anchor or wheel'
     for anchor in ('Cart', 'Mount-Attachment'):
         assert math.dist(targets[anchor], (0, 24.5, 0)) < EPS, f'{anchor}: seat must be centred'
-    check_leg_room(targets['Cart'])
+    pad = next(node for node in surfaces if node['name'] == 'Kneeling pad')
+    height = pad['shape']['settings']['size']['y'] * pad['shape']['stretch']['y']
+    check_rider_pose(targets['Cart'], 2*pad['position']['y'] + height)
     check_wheel_poses(items / 'Wheels')
 
 

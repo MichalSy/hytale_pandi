@@ -3,3 +3,4 @@ railway.controls.forward = Minecart forward
 railway.controls.back = Brake and reverse minecart
 railway.controls.left = Turn left at switch
 railway.controls.right = Turn right at switch
+railway.controls.view = Switch minecart view

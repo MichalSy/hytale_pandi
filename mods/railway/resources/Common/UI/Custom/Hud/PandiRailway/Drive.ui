@@ -1,0 +1,28 @@
+Group {
+  Anchor: (Left: 36, Bottom: 38, Width: 204, Height: 152);
+  Group {
+    Anchor: (Left: 0, Top: 0, Width: 42, Height: 152);
+    Background: "Gate.png";
+    Group #Grip {
+      Anchor: (Left: 3, Top: 58, Width: 36, Height: 36);
+      Background: "Grip.png";
+    }
+  }
+  Group {
+    Anchor: (Left: 52, Top: 0, Width: 152, Height: 152);
+    Background: "Dial.png";
+    Group #Indicator {
+      Anchor: (Left: 25, Top: 82, Width: 32, Height: 32);
+    }
+    Label #Speed {
+      Anchor: (Left: 32, Top: 54, Width: 88, Height: 42);
+      Style: (Alignment: Center, RenderBold: true, FontSize: 32, TextColor: #FFF4DC);
+      Text: "0";
+    }
+    Label {
+      Anchor: (Left: 46, Top: 94, Width: 60, Height: 19);
+      Style: (Alignment: Center, RenderBold: true, FontSize: 14, TextColor: #FFC66A);
+      Text: "km/h";
+    }
+  }
+}

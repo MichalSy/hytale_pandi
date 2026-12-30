@@ -9,7 +9,10 @@ import com.hypixel.hytale.server.core.universe.PlayerRef;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 
 /** Head yaw chooses the forward end at a standing start. Steering comes from held keys. */
-record RiderInput(Ref<EntityStore> rider, double lookX, double lookZ) {
+record RiderInput(Ref<EntityStore> rider, double yaw, double pitch) {
+    double lookX() { return -Math.sin(yaw); }
+    double lookZ() { return -Math.cos(yaw); }
+
     static RiderInput read(ComponentAccessor<EntityStore> store, Ref<EntityStore> cart) {
         var seats = store.getComponent(cart, MountedByComponent.getComponentType());
         if (seats == null) return null;
@@ -23,7 +26,8 @@ record RiderInput(Ref<EntityStore> rider, double lookX, double lookZ) {
             var head = store.getComponent(rider, HeadRotation.getComponentType());
             if (head == null) continue;
             double yaw = head.getRotation().yaw();
-            if (Double.isFinite(yaw)) return new RiderInput(rider, -Math.sin(yaw), -Math.cos(yaw));
+            double pitch = head.getRotation().pitch();
+            if (Double.isFinite(yaw) && Double.isFinite(pitch)) return new RiderInput(rider,yaw,pitch);
         }
         return null;
     }

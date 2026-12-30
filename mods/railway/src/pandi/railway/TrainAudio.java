@@ -4,67 +4,93 @@ import com.hypixel.hytale.component.Ref;
 import com.hypixel.hytale.component.Store;
 import com.hypixel.hytale.protocol.SoundCategory;
 import com.hypixel.hytale.server.core.asset.type.soundevent.config.SoundEvent;
-import com.hypixel.hytale.server.core.modules.entity.component.AudioComponent;
 import com.hypixel.hytale.server.core.modules.entity.component.TransformComponent;
 import com.hypixel.hytale.server.core.universe.world.SoundUtil;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
+import org.joml.Vector3dc;
 
-/** One moving sound source per train, independent of car order and rider count. */
+/** Rolling and effort sounds follow the train centre. A buffer strike comes from the leading cart. */
 final class TrainAudio {
     private final Ref<EntityStore> source;
-    private final Cues cues = new Cues();
-    private int loop;
-    private String band;
+    private final Playback playback = new Playback();
 
     TrainAudio(Ref<EntityStore> source) { this.source = source; }
 
-    private static int sound(String name) {
-        return SoundEvent.getAssetMap().getIndexOrDefault("SFX_Pandi_Rail_" + name, 0);
+    private void play(Store<EntityStore> store, String name, Vector3dc p, double strength, double pitch) {
+        int id = SoundEvent.getAssetMap().getIndexOrDefault("SFX_Pandi_Rail_" + name, 0);
+        if (id > 0)
+            SoundUtil.playSoundEvent3d(id, SoundCategory.SFX, p.x(),p.y(),p.z(),(float)strength,(float)pitch,store);
     }
 
-    private void setLoop(Store<EntityStore> store, int next) {
-        if (loop == next || !source.isValid()) return;
-        var type = AudioComponent.getComponentType();
-        var old = store.getComponent(source,type);
-        var audio = new AudioComponent();
-        if (old != null)
-            for (int id : old.getSoundEventIds())
-                if (id != loop && id != next) audio.addSound(id);
-        if (next > 0) audio.addSound(next);
-        // An empty AudioUpdate tells existing listeners to stop the previous loop.
-        store.putComponent(source,type,audio);
-        loop = next;
+    static double rollVolume(double speed) {
+        // Fade continuously across the full speed range, including the last metre of coasting.
+        return Math.clamp(speed / Train.MAX_SPEED,0.,1.);
     }
 
-    private void play(Store<EntityStore> store, String name, double strength) {
-        int id = sound(name);
-        if (id <= 0) return;
-        var p = store.getComponent(source,TransformComponent.getComponentType()).getPosition();
-        SoundUtil.playSoundEvent3d(id, SoundCategory.SFX, p.x(),p.y(),p.z(),(float)strength,1f,store);
+    static double impactVolume(Train.State before, Train.State after, double speed) {
+        // Check the state before throttle. Holding a pedal against the buffer can briefly
+        // re-enter RUNNING within each tick, but those ticks start and finish at END.
+        if (before != Train.State.RUNNING || after != Train.State.END || speed < Train.MAX_SPEED / 2)
+            return 0;
+        double fraction = rollVolume(speed);
+        return fraction * fraction;
     }
 
-    void stop(Store<EntityStore> store) {
-        setLoop(store,0);
-        band = null;
-        cues.last = Cue.NONE;
+    void impact(Store<EntityStore> store, Vector3dc front, Train.State before, Train.State after, double speed) {
+        double strength = impactVolume(before,after,speed);
+        if (strength > 0) play(store,"Impact",front,strength,1);
     }
+
+    void stop() { playback.reset(); }
 
     void update(Store<EntityStore> store, float dt, double previous, double speed, int pedal) {
-        var cue = cues.tick(dt,previous,speed,pedal);
-        if (speed <= 0) {
-            stop(store);
+        if (!source.isValid()) {
+            stop();
             return;
         }
-        // Downshift a little later so short throttle taps don't restart a loop.
-        double low = "Slow".equals(band) ? 1.6 : 1.4;
-        double high = "Fast".equals(band) ? 3.4 : 3.6;
-        String next = speed < low ? "Slow" : speed < high ? "Medium" : "Fast";
-        if (!next.equals(band)) {
-            setLoop(store,sound(next));
-            band = next;
+        var p = store.getComponent(source,TransformComponent.getComponentType()).getPosition();
+        double pitch = playback.tick(dt,previous,speed,pedal,p.x(),p.y(),p.z());
+        if (pitch > 0) play(store,"Roll",p,rollVolume(speed),pitch);
+        if (playback.cue == Cue.PULL) play(store,"Pull",p,1 - previous * .12,1);
+        if (playback.cue == Cue.BRAKE) play(store,"Brake",p,Math.min(1,.2 + previous * .16),1);
+    }
+
+    /**
+     * A 160 ms one-shot with 68 ms equal-power fades overlaps the next at 92 ms.
+     * Even at the lowest pitch, the last clip ends within 191 ms without a stop packet.
+     */
+    static final class Playback {
+        private final Cues cues = new Cues();
+        private double x, y, z, remaining;
+        private boolean sampled;
+        Cue cue = Cue.NONE;
+
+        void reset() {
+            sampled = false;
+            remaining = 0;
+            cue = cues.last = Cue.NONE;
         }
-        if (cue == Cue.PULL) play(store,"Pull",1 - previous * .12);
-        if (cue == Cue.BRAKE) play(store,"Brake",Math.min(1,.2 + previous * .16));
+
+        /** Return the playback rate for one new clip, or zero when no clip is due. */
+        double tick(double dt, double previous, double speed, int pedal, double x, double y, double z) {
+            // Fleet applies this tick's transforms after audio. Compare two completed positions.
+            double dx = x - this.x, dy = y - this.y, dz = z - this.z;
+            boolean moved = sampled && dx*dx + dy*dy + dz*dz > 1e-10;
+            this.x = x;
+            this.y = y;
+            this.z = z;
+            sampled = speed > 0;
+            cue = cues.tick(dt,previous,moved ? speed : 0,pedal);
+            if (remaining > 0) remaining = Math.max(-.04,remaining-Math.min(dt,.15));
+            if (!moved || speed <= 0) {
+                remaining = Math.max(0,remaining);
+                return 0;
+            }
+            if (remaining > 0) return 0;
+            double pitch = .84 + .34 * rollVolume(speed);
+            remaining += .092 / pitch;
+            return pitch;
+        }
     }
 
     enum Cue { NONE, PULL, BRAKE }

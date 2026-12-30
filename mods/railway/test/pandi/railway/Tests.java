@@ -1,5 +1,6 @@
 package pandi.railway;
 
+import com.hypixel.hytale.server.core.modules.entity.component.TransformComponent;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -47,6 +48,63 @@ public class Tests {
         close(a.z(), b.z());
     }
 
+    /** A three-car train crosses -64, -32, 0, 32 and 64 at full speed on a loaded straight. */
+    static void longStraight() {
+        // The server supplies float seconds. Repeatable deviations sum to zero over six ticks.
+        float[] jitter = {0, .004f, -.006f, .002f, .001f, -.001f};
+        for (var dir : List.of(N,S,E,W)) for (boolean varied : List.of(false,true)) {
+            var start = new Cell(-78*dir.x,248,-78*dir.z);
+            Track.Map track = c -> {
+                if (c.y() != 248) return null;
+                if (dir.x == 0) return c.x() == 0 && Math.abs(c.z()) < 96 ? STRAIGHT : null;
+                return c.z() == 0 && Math.abs(c.x()) < 96 ? SIDE : null;
+            };
+            var train = new Train(List.of(start.step(dir,0),start,start.step(dir.back(),0)),dir,track);
+            var rider = new TransformComponent();
+            var view = new RideCamera.Follow();
+            double yaw = Math.atan2(-dir.x,-dir.z);
+            double head = RideCamera.wrap(yaw+.37);
+            double distance = 0, speed = 0;
+            int crossings = 0, sections = 0;
+            for (int tick=0; tick<960; tick++) {
+                double dt = 1f/30 + (varied ? jitter[tick%jitter.length] : 0f);
+                var previous = train.pose(1,track);
+                train.throttle(1,dt);
+                var state = train.tick(dt,track,0,Set.of());
+                assert state == Train.State.RUNNING && train.heading() == dir;
+                speed = Math.min(5,speed + 2.5*dt);
+                distance += speed*dt;
+                close(train.speed(),speed);
+                var p = train.pose(1,track);
+                double progress = (p.x()-previous.x())*dir.x + (p.z()-previous.z())*dir.z;
+                assert Math.abs(progress - speed*dt) < 1e-8
+                        : dir + " tick=" + tick + " dt=" + dt + " progress=" + progress + " expected=" + speed*dt;
+                close(p.x(),start.x()+.5+dir.x*distance);
+                close(p.y(),248.1);
+                close(p.z(),start.z()+.5+dir.z*distance);
+                close(RideCamera.wrap(p.yaw()-yaw),0);
+                close(p.pitch(),0);
+                // A fixed off-axis glance must survive route extension and trimming at every tile.
+                view.read(head,-.19);
+                view.advance(dt,(float)p.yaw(),(float)p.pitch());
+                close(RideCamera.wrap(view.yaw()-head),0);
+                close(view.pitch(),-.19);
+                RideCamera.align(rider,p);
+                var seat = rider.getPosition();
+                close(seat.x(),p.x());
+                close(seat.y(),248.1 + 24.5/32 - 45./64);
+                close(seat.z(),p.z());
+                if (speed < 5) continue;
+                int from = (int)Math.floor(dir.x == 0 ? previous.z() : previous.x());
+                int to = (int)Math.floor(dir.x == 0 ? p.z() : p.x());
+                if (from != to) crossings++;
+                if (Math.floorDiv(from,32) != Math.floorDiv(to,32)) sections++;
+            }
+            assert crossings == 150 && sections == 5 : dir + " tiles=" + crossings + " sections=" + sections;
+        }
+        System.out.println("Steady cart, seat and view across 150 tiles and five section boundaries in all directions.");
+    }
+
     private static void checkHill(Train train, int cars) {
         for (int i=0; i<cars; i++) {
             var p = train.pose(i,HILL);
@@ -90,10 +148,13 @@ public class Tests {
         checkHill(train,2);
         var a = train.pose(0,HILL);
         var b = train.pose(1,HILL);
-        train.reverse();
-        samePosition(train.pose(0,HILL),b);
-        samePosition(train.pose(1,HILL),a);
         for (int i=0;i<30;i++) {
+            boolean changed = train.throttle(-1,.05);
+            assert changed == (i==0);
+            if (changed) {
+                samePosition(train.pose(0,HILL),b);
+                samePosition(train.pose(1,HILL),a);
+            }
             train.tick(.05,HILL,0,Set.of());
             checkHill(train,2);
         }
@@ -167,9 +228,10 @@ public class Tests {
                 return parked.endOffset(fromAbove);
             }
         };
-        train.start();
-        for (int i=0; i<100 && train.state()==Train.State.RUNNING; i++)
-            train.tick(.05,HILL,0,Set.copyOf(ahead),obstacle);
+        for (int i=0; i<100; i++) {
+            train.throttle(1,.05);
+            if (train.tick(.05,HILL,0,Set.copyOf(ahead),obstacle)!=Train.State.RUNNING) break;
+        }
         assert train.state()==Train.State.COUPLED;
         var lead = train.pose(0,HILL);
         var tail = train.pose(1,HILL);
@@ -181,27 +243,39 @@ public class Tests {
         samePosition(train.pose(3,HILL),lead);
         samePosition(train.pose(4,HILL),tail);
         checkHill(train,5);
-        train.reverse();
-        samePosition(train.pose(0,HILL),tail);
         for (int i=0; i<40; i++) {
+            boolean changed = train.throttle(-1,.05);
+            assert changed == (i==0);
+            if (changed) samePosition(train.pose(0,HILL),tail);
             train.tick(.05,HILL,0,Set.of());
             checkHill(train,5);
         }
         assert train.state()==Train.State.RUNNING;
     }
 
-    static void route(int turn, boolean preselect) {
+    static void route(int turn, boolean changeMind) {
         Layout map = new Layout();
         var group = Fleet.couple(B, N, map, Set.of(A, B, C, HIGH));
         assert group.equals(List.of(A, B, C));
         Train train = new Train(group,N,map);
-        if (preselect) train.choose(turn);
+        var keys = new Controls();
+        var left = Controls.Key.Left;
+        var right = Controls.Key.Right;
+        var selected = turn<0 ? left : right;
+        var opposite = turn<0 ? right : left;
+        keys.set(changeMind ? opposite : selected,true);
         for (int i = 0; i < 50; i++) train.tick(.04, map, 0, Set.of());
         assert train.state() == Train.State.PAUSED;
-        train.start();
+        keys.set(Controls.Key.Forward,true);
         double lastY = .1;
         for (int i = 0; i < 120; i++) {
-            train.tick(.033, map, preselect ? -turn : turn, Set.of());
+            // Only the key held at the junction determines the route.
+            if (changeMind && i==20) {
+                keys.set(opposite,false);
+                keys.set(selected,true);
+            }
+            train.throttle(keys.pedal(),.033);
+            train.tick(.033, map, keys.turn(), Set.of());
             double y = train.pose(0, map).y();
             assert y >= lastY && y - lastY < .17;
             lastY = y;
@@ -213,8 +287,14 @@ public class Tests {
             close(p.y(), 1.1);
             close(p.z(), .5);
         }
-        train.reverse();
-        for (int i = 0; i < 100; i++) train.tick(.04, map, -turn, Set.of());
+        keys.set(Controls.Key.Forward,false);
+        keys.set(Controls.Key.Back,true);
+        keys.set(selected,false);
+        keys.set(opposite,true);
+        for (int i = 0; i < 100; i++) {
+            train.throttle(keys.pedal(),.04);
+            train.tick(.04, map, keys.turn(), Set.of());
+        }
         assert train.state() == Train.State.END;
         assert train.front().equals(C);
         close(train.pose(2,map).y(), .1);
@@ -225,11 +305,10 @@ public class Tests {
         var train = new Train(List.of(A,B),N,map);
         close(train.pose(0,map).z(),3.5);
         close(train.pose(1,map).z(),4.5);
-        train.start();
-        train.choose(1);
         boolean rounded = false;
         for (int i=0; i<220; i++) {
-            train.tick(.02,map,0,Set.of());
+            train.throttle(1,.02);
+            train.tick(.02,map,1,Set.of());
             var a = train.pose(0,map);
             var b = train.pose(1,map);
             double gap = Math.sqrt(a.distance2(b.x(),b.y(),b.z()));
@@ -239,10 +318,14 @@ public class Tests {
             if (!rounded && a.x()>.51 && a.x()<.99 && a.z()<1) {
                 close(Math.hypot(a.x()-1,a.z()-1),.5);
                 rounded = true;
-                train.reverse();
+                train.stop();
+                train.throttle(-1,.02);
                 close(train.pose(1,map).distance2(a.x(),a.y(),a.z()),0);
                 close(train.pose(0,map).distance2(b.x(),b.y(),b.z()),0);
-                train.reverse();
+                train.stop();
+                train.throttle(1,.02);
+                samePosition(train.pose(0,map),a);
+                samePosition(train.pose(1,map),b);
             }
         }
         assert rounded;
@@ -363,8 +446,10 @@ public class Tests {
     static void parkedAfterStop() {
         Track.Map map = cell -> List.of(A,B,C).contains(cell) ? STRAIGHT : null;
         var train = new Train(List.of(B),N,map);
-        train.start();
-        for (int i=0;i<60;i++) train.tick(.05,map,0,Set.of());
+        for (int i=0;i<60;i++) {
+            train.throttle(1,.05);
+            train.tick(.05,map,0,Set.of());
+        }
         assert train.state()==Train.State.END && train.front().equals(A);
         // The rail behind the stopped cart is still present in its route history.
         // Place a new cart there, then start backing up.
@@ -392,20 +477,21 @@ public class Tests {
         Layout map = new Layout();
         for (int z=0;z<16;z++) map.put(new Cell(0,0,z),STRAIGHT);
         var train = new Train(List.of(new Cell(0,0,11),new Cell(0,0,12)),N,map);
-        train.start();
         // Pass a parked wagon on the parallel line and on an upper deck.
         // Brake even if the obstacle is between cell centres.
         for (int i=0;i<80;i++) {
+            train.throttle(1,.15);
             train.tick(.15,map,0,Set.of(),(a,b) ->
                     !Train.approaching(a,b,1.5,.1,9.5) &&
                     !Train.approaching(a,b,.5,1.1,7.5) &&
                     !Train.approaching(a,b,.5,.1,3.8));
+            if (train.state()!=Train.State.RUNNING) break;
         }
         assert train.state()==Train.State.BLOCKED;
         double gap = train.pose(0,map).z()-3.8;
         assert gap>=Train.STOP_DISTANCE && gap<Train.STOP_DISTANCE+.051 : gap;
         close(train.pose(1,map).z()-train.pose(0,map).z(),1);
-        train.reverse();
+        train.throttle(-1,.1);
         train.tick(.1,map,0,Set.of(),(a,b) -> !Train.approaching(a,b,.5,.1,3.8));
         assert train.state()==Train.State.RUNNING;
     }
@@ -443,6 +529,59 @@ public class Tests {
         }
     }
 
+    static void rollingSounds() {
+        close(TrainAudio.rollVolume(0),0);
+        close(TrainAudio.rollVolume(Train.MAX_SPEED),1);
+        for (int speed=1;speed<=50;speed++)
+            assert TrainAudio.rollVolume(speed*.1) > TrainAudio.rollVolume((speed-1)*.1);
+        double dt = 1.0/30;
+        var playback = new TrainAudio.Playback();
+        Track.Map track = c -> c.x() == 0 && c.z() >= 0 && c.z() <= 16 ? STRAIGHT : null;
+        var train = new Train(List.of(new Cell(0,0,8)),N,track);
+        train.board();
+        for (int pedal : List.of(1,-1)) {
+            double lastPitch = 0;
+            int lastTick = 0, pulls = 0, stoppedTicks = 0;
+            for (int i=0; i<180; i++) {
+                var p = train.pose(0,track);
+                double previous = train.speed();
+                train.throttle(pedal,dt);
+                train.tick(dt,track,0,Set.of());
+                double pitch = playback.tick(dt,previous,train.speed(),pedal,p.x(),p.y(),p.z());
+                if (train.state() == Train.State.END) {
+                    // Keep the pedal held against the buffer well beyond the cue cooldown.
+                    assert pitch == 0 && playback.cue == Cue.NONE;
+                    stoppedTicks++;
+                    continue;
+                }
+                assert playback.cue != Cue.BRAKE;
+                if (playback.cue == Cue.PULL) pulls++;
+                if (pitch == 0) continue;
+                assert .160 / pitch <= .191;
+                if (lastPitch > 0) {
+                    assert pitch >= lastPitch;
+                    assert Math.abs((i-lastTick)*dt - .092/lastPitch) <= dt + 1e-6;
+                }
+                lastPitch = pitch;
+                lastTick = i;
+            }
+            close(lastPitch,1.18);
+            assert pulls == 1 && stoppedTicks > 45;
+        }
+        // A stale speed, even with alternating acceleration and brake inputs, cannot play on a frozen cart.
+        for (int i=0; i<90; i++) {
+            double pitch = playback.tick(dt,i%2 == 0 ? 2 : 4,3,1,7,5,4);
+            assert pitch == 0 && playback.cue == Cue.NONE;
+        }
+        playback.reset();
+        close(playback.tick(dt,3,3,0,7,5,4),0);
+        assert playback.tick(dt,3,2.9,0,7.1,5,4) > 0 && playback.cue == Cue.NONE;
+        close(playback.tick(dt,2.9,2.7,-1,7.2,5,4),0);
+        assert playback.cue == Cue.BRAKE;
+        close(playback.tick(dt,2.7,0,-1,7.3,5,4),0);
+        assert playback.cue == Cue.NONE;
+    }
+
     static void accelerationSounds() {
         for (int direction : List.of(1,-1)) {
             var cues = new TrainAudio.Cues();
@@ -463,7 +602,44 @@ public class Tests {
         }
     }
 
+    static void instruments() {
+        var neutral = DriveHud.Reading.from(0);
+        assert neutral.kmh() == 0 && neutral.needle() == 0;
+        assert DriveHud.Reading.from(.001).kmh() == 1;
+        assert DriveHud.Reading.from(2.5).kmh() == 9;
+        for (int direction : List.of(-1,1)) {
+            Train train = new Train(List.of(A),N,new Layout());
+            for (int i=0;i<50;i++) train.throttle(direction,.05);
+            var previous = DriveHud.Reading.from(direction*train.speed());
+            assert previous.kmh() == 18 && previous.needle() == 120;
+            boolean betweenNumbers = false;
+            for (int i=0;i<160;i++) {
+                train.throttle(0,.05);
+                var next = DriveHud.Reading.from(train.backing() ? -train.speed() : train.speed());
+                assert next.kmh() <= previous.kmh() && next.needle() <= previous.needle();
+                assert (train.speed()==0) == (next.kmh()==0);
+                int offset = neutral.gripTop() - next.gripTop();
+                assert Integer.signum(offset) == (train.speed() > 0 ? direction : 0);
+                assert Math.abs(offset) <= 49;
+                assert Math.abs(offset) <= Math.abs(neutral.gripTop()-previous.gripTop());
+                betweenNumbers |= previous.kmh()==next.kmh() && next.gripTop()!=previous.gripTop();
+                previous = next;
+            }
+            assert previous.equals(neutral) && betweenNumbers;
+        }
+        for (var before : Train.State.values()) for (var after : Train.State.values()) {
+            boolean strike = before == Train.State.RUNNING && after == Train.State.END;
+            close(TrainAudio.impactVolume(before,after,5),strike ? 1 : 0);
+            close(TrainAudio.impactVolume(before,after,2.5),strike ? .25 : 0);
+            close(TrainAudio.impactVolume(before,after,2.49),0);
+        }
+    }
+
     public static void main(String[] args) {
+        instruments();
+        CameraTests.run();
+        longStraight();
+        rollingSounds();
         accelerationSounds();
         automaticRails();
         InventoryTests.run();
@@ -494,27 +670,39 @@ public class Tests {
         assert Fleet.launchDirection(C, map, 0, 1) == N;
         assert Fleet.launchDirection(B, map, 0, 1) == S;
         var train = new Train(List.of(A,B),N,map);
-        train.start();
+        train.throttle(1,.05);
         train.tick(.05, map, 0, Set.of(SLOPE));
         assert train.state() == Train.State.BLOCKED;
-        train.start();
-        for (int i = 0; i < 6; i++) train.tick(.1, map, 0, Set.of());
+        for (int i = 0; i < 6; i++) {
+            train.throttle(1,.1);
+            train.tick(.1, map, 0, Set.of());
+        }
         var lead = train.pose(0,map);
         train.stop();
         train.tick(.1, map, 0, Set.of());
         assert train.pose(0,map).equals(lead);
-        train.reverse();
+        train.throttle(-1,.1);
         close(lead.z(), train.pose(1,map).z());
         close(lead.y(), train.pose(1,map).y());
         map.remove(SLOPE);
         assert train.tick(.1, map, 0, Set.of()) == Train.State.BROKEN;
+        close(train.speed(),0);
         map.put(SLOPE, SIDE);
         assert map.neighbor(A, N) == null;
+        assert train.tick(.1, map, 0, Set.of()) == Train.State.BROKEN;
+        map.put(SLOPE, ASCENT);
+        assert train.tick(.1, map, 0, Set.of()) == Train.State.PAUSED;
+        samePosition(train.pose(1,map),lead);
+        train.throttle(1,.1);
+        assert train.tick(.1, map, 0, Set.of()) == Train.State.RUNNING;
+        assert train.pose(0,map).z() < lead.z();
         map.put(SLOPE, Track.of(null, S));
         map.put(new Cell(0,0,1), STRAIGHT);
         train = new Train(List.of(A),N,map);
-        train.start();
-        for (int i = 0; i < 40; i++) train.tick(.05, map, 0, Set.of());
+        for (int i = 0; i < 40; i++) {
+            train.throttle(1,.05);
+            train.tick(.05, map, 0, Set.of());
+        }
         assert train.front().equals(SLOPE) && train.state() == Train.State.END;
         System.out.println("Railway tests passed.");
     }

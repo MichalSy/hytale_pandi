@@ -4,7 +4,7 @@ import java.util.EnumSet;
 
 /** Per-rider input. Simultaneous opposite keys cancel one another. */
 final class Controls {
-    enum Key { Forward, Back, Left, Right }
+    enum Key { Forward, Back, Left, Right, View }
     private final EnumSet<Key> held = EnumSet.noneOf(Key.class);
 
     private boolean freshPedal;
