@@ -1,8 +1,8 @@
 {
   "Group": "Pandi",
   "Name": "Pandi's Railway Mod",
-  "Version": "1.0.5",
-  "Description": "Connected minecarts, selectable junctions, inclines and buffer stops.",
+  "Version": "1.0.6",
+  "Description": "One rail automatically forms bends, junctions, slopes and buffer stops for connected minecarts.",
   "Authors": [{"Name": "Pandi"}],
   "Website": "https://github.com/MichalSy/hytale_pandi",
   "ServerVersion": ">=0.8.3 <0.9.0",

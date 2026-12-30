@@ -1,12 +1,9 @@
 {
   "TranslationProperties": {
-    "Name": "server.items.Pandi_Rail_Switch.name",
-    "Description": "server.items.Pandi_Rail_Switch.description"
+    "Name": "server.items.Rail.name",
+    "Description": "server.railway.description"
   },
-  "Icon": "Icons/ItemsGenerated/Pandi_Rail_Switch.png",
-  "Categories": [
-    "Blocks.Deco"
-  ],
+  "Icon": "Icons/ItemsGenerated/Rail.png",
   "Tags": {
     "Type": [
       "Rail"
@@ -15,29 +12,6 @@
   "Interactions": {
     "Primary": "Block_Primary",
     "Secondary": "Block_Secondary"
-  },
-  "Recipe": {
-    "TimeSeconds": 0.5,
-    "Input": [
-      {
-        "ItemId": "Rail",
-        "Quantity": 1
-      },
-      {
-        "ItemId": "Ingredient_Bar_Iron",
-        "Quantity": 1
-      }
-    ],
-    "OutputQuantity": 1,
-    "BenchRequirement": [
-      {
-        "Id": "Workbench",
-        "Type": "Crafting",
-        "Categories": [
-          "Workbench_Tinkering"
-        ]
-      }
-    ]
   },
   "BlockType": {
     "DrawType": "Model",
@@ -57,45 +31,14 @@
     "PhysicalMaterialId": "Metal",
     "Gathering": {
       "Breaking": {
-        "GatherType": "SoftBlocks"
+        "GatherType": "SoftBlocks",
+        "ItemId": "Rail"
       }
     },
     "Support": {
       "Down": [
         {
           "FaceType": "Full"
-        }
-      ]
-    },
-    "Supporting": {
-      "South": [
-        {
-          "FaceType": "Rail"
-        }
-      ],
-      "DownSouth": [
-        {
-          "FaceType": "Rail"
-        }
-      ],
-      "West": [
-        {
-          "FaceType": "Rail"
-        }
-      ],
-      "East": [
-        {
-          "FaceType": "Rail"
-        }
-      ],
-      "DownWest": [
-        {
-          "FaceType": "Rail"
-        }
-      ],
-      "DownEast": [
-        {
-          "FaceType": "Rail"
         }
       ]
     },
@@ -126,13 +69,6 @@
           }
         }
       ]
-    },
-    "ConnectedBlockRuleSet": {
-      "Type": "CustomTemplate",
-      "TemplateShapeAssetId": "Pandi_Junction",
-      "TemplateShapeBlockPatterns": {
-        "Junction": "Pandi_Rail_Switch"
-      }
     }
   },
   "PlayerAnimationsId": "Item",

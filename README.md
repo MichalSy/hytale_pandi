@@ -8,9 +8,9 @@ Eigenständige Mods für Hytale Release 0.8.3. Jedes Thema hat einen eigenen Ord
 
 [Anleitung und Quellcode](mods/railway) · [Blender-Modell](mods/railway/art/Railway.blend) · [Loren in Bewegung (Blender)](mods/railway/art/Cart.mp4)
 
-Die Mod verleiht auch bereits verlegten Gleisen Holzschwellen, Stahlprofile und Messingbeschläge. Gerade, Links- und Rechtskurven, Kreuzungen, Steigungen und Weichen haben dieselbe Spurweite.
+Baue die ganze Strecke mit der **normalen Schiene**. An der Werkbank unter **Tüfteln** erhältst du für zwei Holzbretter und einen Eisenbarren vier Schienen. Aus den Nachbarfeldern ergeben sich automatisch Geraden, Kurven, Weichen, Kreuzungen und Steigungen. An jedem offenen Ende steht ein Prellbock, auch ohne Lore. Wenn du eine Lücke schließt, verbinden sich die Gleise wieder.
 
-Steige mit **F** ein. Schau im Stand in die gewünschte Fahrtrichtung, halte **W** zum Beschleunigen und lass zum Ausrollen los. Die Lore dreht sich beim Einstieg und beim Richtungswechsel nicht um. Erst nach einem Halt entscheidet ein neuer Druck auf **W** wieder anhand der Blickrichtung. **S** bremst und fährt bei längerem Halten rückwärts. Halte an der Weiche **A** für links oder **D** für rechts. Am Gleisende hält der Zug. Beim Auffahren auf eine stehende Lore hält er an und kuppelt sie automatisch an. Drücke **W** oder **S** erneut, um gemeinsam weiterzufahren. Die neuen Schienenteile findest du an der Werkbank unter **Tüfteln**.
+Steige mit **F** ein. Schau im Stand in die gewünschte Fahrtrichtung, halte **W** zum Beschleunigen und lass zum Ausrollen los. Die Lore dreht sich beim Einstieg und beim Richtungswechsel nicht um. Erst nach einem Halt entscheidet ein neuer Druck auf **W** wieder anhand der Blickrichtung. **S** bremst und fährt bei längerem Halten rückwärts. Halte an der Weiche **A** für links oder **D** für rechts. Am Gleisende hält der Zug. Beim Auffahren auf eine stehende Lore hält er an und kuppelt sie automatisch an. Drücke **W** oder **S** erneut, um gemeinsam weiterzufahren.
 
 ## Pandi's Playground Mod
 

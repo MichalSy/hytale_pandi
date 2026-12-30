@@ -24,7 +24,6 @@ final class Fleet implements Resource<EntityStore> {
     private final RiderPose poses = new RiderPose();
     private final CartWheels wheels = new CartWheels();
     private final Set<Ref<EntityStore>> known = new HashSet<>();
-    private final BufferStops buffers = new BufferStops();
     private final List<Run> runs = new ArrayList<>();
     private final Set<Ref<EntityStore>> notified = new HashSet<>();
 
@@ -210,10 +209,7 @@ final class Fleet implements Resource<EntityStore> {
         // Keep existing formations when riders get off. Re-evaluate newly placed pairs.
         runs.removeIf(run -> !known.containsAll(run.cars) ||
             (changed && run.driver == null && !run.departed));
-        if (riders.isEmpty() && !changed && runs.isEmpty()) {
-            buffers.update(store);
-            return;
-        }
+        if (riders.isEmpty() && !changed && runs.isEmpty()) return;
         var map = new WorldTrack(store.getExternalData().getWorld().getChunkStore());
         var parked = new HashMap<Cell, Ref<EntityStore>>();
         var onGrade = new HashMap<Cell, Ref<EntityStore>>();
@@ -332,7 +328,6 @@ final class Fleet implements Resource<EntityStore> {
                 if (message != null) tell(store, run.driver, message);
             }
             if (state == Train.State.BROKEN) continue;
-            if (input != null) buffers.approach(map, train.front(), train.heading());
             for (int i = 0; i < run.cars.size(); i++) {
                 var car = run.cars.get(i);
                 var pose = train.pose(i, map);
@@ -349,7 +344,6 @@ final class Fleet implements Resource<EntityStore> {
                 if (passenger != null) passenger.setPosition(transform.getPosition());
             }
         }
-        buffers.update(store);
     }
 
     static Dir launchDirection(Cell cell, Track.Map map, double x, double z) {

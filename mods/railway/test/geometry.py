@@ -162,9 +162,22 @@ def check_shared_sheet():
     for item in (server / 'Item/Items').glob('Pandi_Rail_*.json'):
         block = json.loads(item.read_text())['BlockType']
         assert block['CustomModelTexture'][0]['Texture'] == texture
-    model = json.loads((server / 'Models/Pandi_Rail_Stop.json').read_text())
-    assert model['Model'] == 'Items/PandiRailway/Stop.blockymodel'
-    assert model['Texture'] == 'Items/PandiRailway/Stop.png'
+    item = json.loads((server / 'Item/Items/Rail/Rail.json').read_text())
+    block = item['BlockType']
+    assert block['CustomModelTexture'][0]['Texture'] == texture
+    assert 'ConnectedBlockRuleSet' not in block
+    for name, state in block['State']['Definitions'].items():
+        assert (COMMON / state['CustomModel']).is_file(), name
+        assert 'CustomModelTexture' not in state
+    ramp = json.loads((TILES / 'Rail_Slope.blockymodel').read_text())['nodes']
+    capped = json.loads((CUSTOM / 'SlopeBuffer.blockymodel').read_text())['nodes']
+    assert capped[:len(ramp)] == ramp and len(capped) > len(ramp)
+    for n in capped[len(ramp):]:
+        x,y,z = xyz(n['position'])
+        w,h,d = [n['shape']['settings']['size'][key]*n['shape']['stretch'][key] for key in 'xyz']
+        assert abs(x)+w/2 <= 16+EPS and z+d/2 <= 16+EPS and z-d/2 > 0
+        if abs(x)-w/2 < 10.5:
+            assert y+z-(h+d)/2 > 21.6, 'Buffer intersects sloped running surface'
     rail = json.loads((TILES / 'Rail.blockymodel').read_text())['nodes']
     assert len(rail) == 11
     crowns = [n for n in rail if n['name'].startswith('Head')]
@@ -343,15 +356,10 @@ if __name__ == '__main__':
     for model in models:
         check(model, dimensions)
     items = COMMON / 'Items/PandiRailway'
-    stop_dimensions = struct.unpack('>II',(items / 'Stop.png').read_bytes()[16:24])
-    assert stop_dimensions == (128,128)
-    model = items / 'Stop.blockymodel'
-    check(model, stop_dimensions)
-    models.append(model)
     check_cart(items)
     check_switch()
     check_ramp_joints()
     for src, dst in [('Slope','Rail_Slope'),('Switch','Rail_T')]:
         assert (CUSTOM / (src+'.blockymodel')).read_bytes() == (TILES / (dst+'.blockymodel')).read_bytes()
-    print(f'UV bounds and outward faces checked for {len(models)} models on {dimensions} and {stop_dimensions} textures.')
+    print(f'UV bounds and outward faces checked for {len(models)} models on the shared {dimensions} texture.')
     print('Cart UVs, outward faces, seat anchors, four wheel pivots and 24 distance-selected wheel poses checked.')

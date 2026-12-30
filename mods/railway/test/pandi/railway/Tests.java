@@ -1,6 +1,7 @@
 package pandi.railway;
 
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
@@ -408,7 +409,42 @@ public class Tests {
         assert train.state()==Train.State.RUNNING;
     }
 
+    static void automaticRails() {
+        Cell origin = new Cell(-32,96,-1);
+        for (int mask=0; mask<16; mask++) {
+            var cells = new HashSet<>(Set.of(origin));
+            for (var dir : Track.Dir.values()) if ((mask & (1<<dir.ordinal())) != 0)
+                cells.add(origin.step(dir,0));
+            assert RailLayout.resolve(origin,cells::contains).equals(new Track(mask,null));
+        }
+        for (var up : Track.Dir.values()) {
+            var first = origin.step(up,1);
+            var second = first.step(up,1);
+            var third = second.step(up.turn(1),0);
+            var cells = new HashSet<>(Set.of(origin,first,second,third));
+            Track.Map map = cell -> cells.contains(cell) ? RailLayout.resolve(cell,cells::contains) : null;
+            assert map.at(origin).equals(Track.of(up,up));
+            assert map.at(first).equals(Track.of(up,up,up.back()));
+            assert map.at(second).equals(Track.of(null,up.back(),up.turn(1)));
+            assert map.neighbor(first,up.back()).equals(origin);
+            assert map.neighbor(second,up.back()).equals(first);
+            assert map.neighbor(second,up.turn(1)).equals(third);
+            var before = origin.step(up.back(),0);
+            cells.add(before);
+            assert map.at(origin).equals(Track.of(up,up,up.back()));
+            cells.remove(first);
+            assert map.at(origin).equals(Track.of(null,up.back()));
+            assert map.at(second).equals(Track.of(null,up.turn(1)));
+            // A higher track running alongside a complete level line must not divert it.
+            cells.add(origin.step(up,0));
+            cells.add(origin.step(up.turn(1),1));
+            assert map.at(origin).equals(Track.of(null,up,up.back()));
+        }
+    }
+
     public static void main(String[] args) {
+        automaticRails();
+        InventoryTests.run();
         formation();
         manual();
         hillReversals();

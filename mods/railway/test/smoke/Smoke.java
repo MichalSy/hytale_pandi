@@ -16,6 +16,8 @@ import com.hypixel.hytale.protocol.packets.entities.PlayAnimation;
 import com.hypixel.hytale.server.core.*;
 import com.hypixel.hytale.server.core.asset.type.blocktype.config.*;
 import com.hypixel.hytale.server.core.asset.type.inputaction.InputActionDefinition;
+import com.hypixel.hytale.server.core.asset.type.item.config.CraftingRecipe;
+import com.hypixel.hytale.server.core.asset.type.item.config.Item;
 import com.hypixel.hytale.server.core.asset.type.itemanimation.config.ItemPlayerAnimations;
 import com.hypixel.hytale.server.core.asset.type.model.config.*;
 import com.hypixel.hytale.server.core.command.system.CommandContext;
@@ -27,16 +29,19 @@ import com.hypixel.hytale.server.core.event.events.player.PlayerInputActionEvent
 import com.hypixel.hytale.server.core.modules.entity.component.*;
 import com.hypixel.hytale.server.core.modules.entity.player.*;
 import com.hypixel.hytale.server.core.modules.entity.tracker.NetworkId;
+import com.hypixel.hytale.server.core.modules.interaction.BlockHarvestUtils;
 import com.hypixel.hytale.server.core.modules.interaction.Interactions;
 import com.hypixel.hytale.server.core.plugin.*;
 import com.hypixel.hytale.server.core.universe.*;
 import com.hypixel.hytale.server.core.universe.world.*;
 import com.hypixel.hytale.server.core.universe.world.chunk.section.BlockSection;
+import com.hypixel.hytale.server.core.universe.world.chunk.section.ChunkSection;
 import com.hypixel.hytale.server.core.universe.world.storage.*;
 import java.util.*;
 import java.util.function.IntConsumer;
 import org.joml.Vector3d;
 import org.joml.Vector3f;
+import org.joml.Vector3fc;
 /**
  * Railway integration checks for a disposable 0.8.3 world.
  * Run trainsmoke with CASE=seat (default) or CASE=coupling. TWO=1 adds a second rider.
@@ -46,6 +51,8 @@ import org.joml.Vector3f;
  */
 public class Smoke extends JavaPlugin {
     private static final float NORTH = 0, SOUTH = (float) Math.PI;
+    private static final int TRACK_Y = 248;
+    private static final double CART_Y = TRACK_Y + .1;
     private static final int SEAT_END = 161;
     private static final String ANIMATIONS = "PandiRailway";
     private static final String KNEEL = "PandiRailKneel";
@@ -98,19 +105,21 @@ public class Smoke extends JavaPlugin {
             @Override
             protected void executeSync(CommandContext context) {
                 World world = Universe.get().getDefaultWorld();
-                world.execute(()
-                                      -> world.getChunkStore()
-                                              .getChunkSectionReferenceAtBlockAsync(10, 250, 10)
-                                              .thenAcceptAsync(section -> run(world, section), world)
-                                              .exceptionally(error -> {
-                                                  finish(error);
-                                                  return null;
-                                              }));
+                world.execute(() -> {
+                    var chunks = world.getChunkStore();
+                    var west = chunks.getChunkSectionReferenceAtBlockAsync(10, TRACK_Y, 10);
+                    var east = chunks.getChunkSectionReferenceAtBlockAsync(33, TRACK_Y, 10);
+                    west.thenAcceptBothAsync(east, (a,b) -> run(world,a,b), world)
+                            .exceptionally(error -> {
+                                finish(error);
+                                return null;
+                            });
+                });
             }
         });
     }
 
-    private void run(World world, Ref<ChunkStore> ref) {
+    private void run(World world, Ref<ChunkStore> ref, Ref<ChunkStore> east) {
         var asset = ItemPlayerAnimations.getAssetMap().getAsset(ANIMATIONS);
         var pose = asset == null ? null : asset.getAnimations().get(KNEEL);
         if (pose == null || asset.getAnimations().size() != 1 || !pose.looping
@@ -120,16 +129,36 @@ public class Smoke extends JavaPlugin {
         var store = world.getEntityStore().getStore();
         var chunks = world.getChunkStore().getStore();
         chunks.tryRemoveComponent(ref, ChunkStore.REGISTRY.getNonTickingComponentType());
-        var section = chunks.getComponent(ref,
-                com.hypixel.hytale.server.core.universe.world.chunk.section.ChunkSection.getComponentType());
+        var section = chunks.getComponent(ref, ChunkSection.getComponentType());
         section.addKeepLoaded();
         section.resetActiveTimer();
         var blocks = chunks.getComponent(ref, BlockSection.getComponentType());
+        chunks.tryRemoveComponent(east, ChunkStore.REGISTRY.getNonTickingComponentType());
+        chunks.getComponent(east, ChunkSection.getComponentType()).addKeepLoaded();
+        var adjacent = chunks.getComponent(east, BlockSection.getComponentType());
         var scenario = System.getenv().getOrDefault("CASE", "seat");
         System.out.println("SMOKE scenario=" + scenario + " two=" + TWO);
+        var layout = new Layout(blocks, adjacent, "seat".equals(scenario));
+        // Build and edit the tracks before spawning any carts. Wait real server ticks, not wall time.
+        clock.sample = _ -> {
+            try {
+                section.resetActiveTimer();
+                if (layout.ready()) {
+                    clock.elapsed = 0;
+                    clock.step = 0;
+                    startRide(store, section, scenario);
+                }
+            } catch (Throwable error) {
+                finish(error);
+            }
+        };
+        clock.target = store;
+    }
+
+    private void startRide(Store<EntityStore> store, ChunkSection section, String scenario) {
         var sample = switch (scenario) {
-            case "seat" -> seat(store, blocks);
-            case "coupling" -> coupling(store, blocks);
+            case "seat" -> seat(store);
+            case "coupling" -> coupling(store);
             default -> throw new IllegalArgumentException("Expected CASE=seat or CASE=coupling");
         };
         int end = "seat".equals(scenario) ? SEAT_END : 109;
@@ -158,7 +187,6 @@ public class Smoke extends JavaPlugin {
                 finish(error);
             }
         };
-        clock.target = store;
     }
 
     private void finish(Throwable failure) {
@@ -265,7 +293,7 @@ public class Smoke extends JavaPlugin {
         var h = EntityStore.REGISTRY.newHolder();
         var m = Model.createRandomScaleModel(ModelAsset.getAssetMap().getAsset("Minecart"));
         h.addComponent(TransformComponent.getComponentType(),
-                new TransformComponent(new Vector3d(10.5, 250.1, z + .5), new Rotation3f(0, yaw, 0)));
+                new TransformComponent(new Vector3d(10.5, CART_Y, z + .5), new Rotation3f(0, yaw, 0)));
         h.ensureComponent(UUIDComponent.getComponentType());
         h.addComponent(PersistentModel.getComponentType(), new PersistentModel(m.toReference()));
         h.addComponent(ModelComponent.getComponentType(), new ModelComponent(m));
@@ -297,7 +325,7 @@ public class Smoke extends JavaPlugin {
         CartCheck(int z, float yaw) {
             this.startZ = z;
             this.yaw = yaw;
-            this.previous = new Vector3d(10.5, 250.1, z + .5);
+            this.previous = new Vector3d(10.5, CART_Y, z + .5);
         }
 
         void observe(Store<EntityStore> store, Ref<EntityStore> car) {
@@ -351,10 +379,201 @@ public class Smoke extends JavaPlugin {
         }
     }
 
+    /** Only the migration fixture uses old block IDs. All new rails start straight with rotation zero. */
+    private static final class Layout {
+        private static final int N = 1, E = 2, S = 4, W = 8;
+        private static final String STATE = "*Rail_State_Definitions_";
+        private final BlockSection blocks, adjacent;
+        private final boolean graded;
+        private final int ground = BlockType.getAssetMap().getIndex("Rock_Stone");
+        private final int rail = BlockType.getAssetMap().getIndex("Rail");
+        private int ticks;
+
+        Layout(BlockSection blocks, BlockSection adjacent, boolean graded) {
+            this.adjacent = adjacent;
+            this.blocks = blocks;
+            this.graded = graded;
+            // A straight run of five single-block steps for the driving test.
+            for (int z = 3; z <= 28; z++)
+                place(10, TRACK_Y + (graded ? Math.clamp(z - 10, 0, 5) : 0), z);
+            if (!graded) return;
+            checkItems();
+            // Ascend at the boundary between two 32-block sections.
+            for (int x=29; x<=34; x++) place(x, TRACK_Y + (x>=32 ? 1 : 0), 25);
+            // The western corner at (21,6) has a straight segment to the south and another to the east.
+            for (int x = 21; x <= 26; x++) place(x, TRACK_Y, 6);
+            for (int z = 7; z <= 10; z++) {
+                place(21, TRACK_Y, z);
+                place(26, TRACK_Y, z);
+            }
+            // One raised plateau. The ramps at x=20 and x=25 must face opposite ways.
+            for (int x = 18; x <= 27; x++) place(x, TRACK_Y + (x >= 21 && x <= 24 ? 1 : 0), 15);
+            // Simulate loading an old world with three stale special pieces inside a straight.
+            for (int x = 19; x <= 25; x++) place(x, TRACK_Y, 20);
+            int x = 21;
+            for (String id : List.of("Pandi_Rail_Slope", "Pandi_Rail_Switch", "Pandi_Rail_Buffer")) {
+                var old = BlockType.getAssetMap().getAsset(id);
+                if (old == null || old.isUnknown()) throw new AssertionError("missing legacy block " + id);
+                blocks.set(x++, TRACK_Y, 20, BlockType.getAssetMap().getIndex(id), 0, 0);
+            }
+        }
+
+        private void place(int x, int y, int z) {
+            var blocks = x < 32 ? this.blocks : adjacent;
+            blocks.set(x, y - 1, z, ground, 0, 0);
+            blocks.set(x, y, z, rail, 0, 0);
+        }
+
+        private static void checkItems() {
+            for (String id : List.of("Rail", STATE + "Corner_Left", STATE + "Corner_Right", STATE + "Slope",
+                    STATE + "T", STATE + "Cross", STATE + "Buffer", STATE + "SlopeBuffer",
+                    "Pandi_Rail_Slope", "Pandi_Rail_Switch", "Pandi_Rail_Buffer")) {
+                var type = BlockType.getAssetMap().getAsset(id);
+                if (type == null || type.isUnknown() || type.getGathering() == null
+                        || type.getGathering().getBreaking() == null)
+                    throw new AssertionError("missing breakable rail " + id);
+                var breaking = type.getGathering().getBreaking();
+                var drops = BlockHarvestUtils.getDrops(type, breaking.getQuantity(),
+                        breaking.getItemId(), breaking.getDropListId());
+                if (drops.size() != 1 || !"Rail".equals(drops.getFirst().getItemId())
+                        || drops.getFirst().getQuantity() != 1)
+                    throw new AssertionError(id + " should drop one Rail, got " + drops);
+            }
+            Item.getAssetMap().getAssetMap().forEach((id, item) -> {
+                if (!id.startsWith("Pandi_Rail_")) return;
+                var categories = item.getCategories();
+                var network = item.toPacket().categories;
+                if (item.hasRecipesToGenerate() || (categories != null && categories.length > 0)
+                        || (network != null && network.length > 0))
+                    throw new AssertionError("legacy rail still craftable or categorized: " + id);
+            });
+            int railRecipes = 0;
+            for (var recipe : CraftingRecipe.getAssetMap().getAssetMap().values()) {
+                if (recipe.getOutputs() == null) continue;
+                for (var output : recipe.getOutputs()) {
+                    if ("Rail".equals(output.getItemId())) railRecipes++;
+                    if (output.getItemId() != null && output.getItemId().startsWith("Pandi_Rail_"))
+                        throw new AssertionError("legacy output in recipe " + recipe.getId());
+                }
+            }
+            if (railRecipes != 1) throw new AssertionError("expected one Rail recipe, got " + railRecipes);
+            System.out.println("SMOKE all rail states drop one Rail, no legacy categories or recipes");
+        }
+
+        // Give the resolver a full five ticks plus one for observation after each edit.
+        boolean ready() {
+            switch (++ticks) {
+                case 6 -> {
+                    expect(10, TRACK_Y, 3, "Buffer", S);
+                    expect(10, TRACK_Y, 5, "Rail", N | S);
+                    expect(10, TRACK_Y + (graded ? 5 : 0), 28, "Buffer", N);
+                    if (!graded) return true;
+                    for (int z = 10; z < 15; z++) expect(10, TRACK_Y + z - 10, z, "Slope", S);
+                    expect(21, TRACK_Y, 6, "Corner", S | E);
+                    expect(26, TRACK_Y, 6, "Corner", S | W);
+                    expect(21, TRACK_Y, 7, "Rail", N | S);
+                    expect(20, TRACK_Y, 15, "Slope", E);
+                    expect(22, TRACK_Y + 1, 15, "Rail", E | W);
+                    expect(25, TRACK_Y, 15, "Slope", W);
+                    for (int x = 21; x <= 23; x++) expect(x, TRACK_Y, 20, "Rail", E | W);
+                    expect(31, TRACK_Y, 25, "Slope", E);
+                    expect(32, TRACK_Y + 1, 25, "Rail", E | W);
+                    adjacent.set(32, TRACK_Y + 1, 25, BlockType.EMPTY_ID, 0, 0);
+                    blocks.set(21, TRACK_Y, 7, BlockType.EMPTY_ID, 0, 0);
+                    // Open the lower end of the eastbound ramp while keeping its upper rail.
+                    blocks.set(19, TRACK_Y, 15, BlockType.EMPTY_ID, 0, 0);
+                }
+                case 12 -> {
+                    if (blocks.get(21, TRACK_Y, 7) != BlockType.EMPTY_ID)
+                        throw new AssertionError("removed rail reappeared");
+                    expect(21, TRACK_Y, 6, "Buffer", E);
+                    expect(21, TRACK_Y, 8, "Buffer", S);
+                    expect(20, TRACK_Y, 15, "SlopeBuffer", E);
+                    expect(31, TRACK_Y, 25, "Buffer", W);
+                    expect(33, TRACK_Y + 1, 25, "Buffer", E);
+                    place(32, TRACK_Y + 1, 25);
+                    place(21, TRACK_Y, 7);
+                    place(19, TRACK_Y, 15);
+                }
+                case 18 -> {
+                    expect(31, TRACK_Y, 25, "Slope", E);
+                    expect(32, TRACK_Y + 1, 25, "Rail", E | W);
+                    System.out.println("SMOKE cross-section ramp, removal and reconnection");
+                    expect(21, TRACK_Y, 6, "Corner", S | E);
+                    expect(21, TRACK_Y, 7, "Rail", N | S);
+                    expect(21, TRACK_Y, 8, "Rail", N | S);
+                    expect(20, TRACK_Y, 15, "Slope", E);
+                    place(20, TRACK_Y, 6);
+                    place(19, TRACK_Y, 6);
+                }
+                case 24 -> {
+                    expect(21, TRACK_Y, 6, "T", S);
+                    for (int z = 3; z <= 5; z++) place(21, TRACK_Y, z);
+                }
+                case 30 -> {
+                    expect(21, TRACK_Y, 6, "Cross", N | E | S | W);
+                    expect(21, TRACK_Y, 5, "Rail", N | S);
+                    expect(21, TRACK_Y, 7, "Rail", N | S);
+                    expect(20, TRACK_Y, 6, "Rail", E | W);
+                    expect(22, TRACK_Y, 6, "Rail", E | W);
+                    blocks.set(21, TRACK_Y, 5, BlockType.EMPTY_ID, 0, 0);
+                    blocks.set(21, TRACK_Y, 7, BlockType.EMPTY_ID, 0, 0);
+                    blocks.set(22, TRACK_Y, 6, BlockType.EMPTY_ID, 0, 0);
+                }
+                case 36 -> {
+                    expect(21, TRACK_Y, 6, "Buffer", W);
+                    blocks.set(20, TRACK_Y, 6, BlockType.EMPTY_ID, 0, 0);
+                }
+                case 42 -> {
+                    // With no neighbours the tile becomes the ordinary inventory rail again.
+                    expect(21, TRACK_Y, 6, "Rail", E | W);
+                    System.out.println("SMOKE no carts: grades, old rails, corners, gap, buffers, reconnect, T, cross, isolated");
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        // For T check the stem, for a buffer the open end, for a slope the raised end.
+        private void expect(int x, int y, int z, String shape, int expected) {
+            var blocks = x < 32 ? this.blocks : adjacent;
+            var type = BlockType.getAssetMap().getAsset(blocks.get(x, y, z));
+            String id = type.getId();
+            String where = " at " + x + "," + y + "," + z;
+            String model = type.getCustomModel();
+            String tiles = "Blocks/Tinkering/Rails/Rail";
+            boolean matches = switch (shape) {
+                case "Rail" -> (tiles + ".blockymodel").equals(model);
+                case "Corner" -> (tiles + "_Corner_Left.blockymodel").equals(model)
+                        || (tiles + "_Corner_Right.blockymodel").equals(model);
+                case "Buffer", "SlopeBuffer" -> ("Blocks/PandiRailway/" + shape + ".blockymodel").equals(model);
+                default -> (tiles + "_" + shape + ".blockymodel").equals(model);
+            };
+            var config = type.getRailConfig(blocks.getRotationIndex(x, y, z));
+            if (!matches || !(id.equals("Rail") || id.startsWith(STATE))
+                    || config == null || config.points == null || config.points.length < 2)
+                throw new AssertionError("expected " + shape + where + ", got " + id + " " + model);
+            var first = config.points[0].point;
+            var last = config.points[config.points.length - 1].point;
+            int actual = switch (shape) {
+                case "Buffer", "T" -> direction(last);
+                case "Slope", "SlopeBuffer" -> first.y() > 1 ? direction(first) : last.y() > 1 ? direction(last) : 0;
+                // The cross uses ordinary straight control points in 0.8.3.
+                case "Cross" -> N | E | S | W;
+                default -> direction(first) | direction(last);
+            };
+            if (actual != expected)
+                throw new AssertionError(shape + where + " expected direction mask " + expected + ", got " + actual);
+        }
+
+        private static int direction(Vector3fc p) {
+            if (Math.abs(p.x() - .5) > Math.abs(p.z() - .5)) return p.x() > .5 ? E : W;
+            return p.z() > .5 ? S : N;
+        }
+    }
+
     /** Start north, release W at speed, couple to a parked third car, then reverse all three. */
-    IntConsumer coupling(Store<EntityStore> store, BlockSection block) {
-        int rail = BlockType.getAssetMap().getIndex("Rail");
-        for (int z = 3; z <= 28; z++) block.set(10, 250, z, rail, 0, 0);
+    IntConsumer coupling(Store<EntityStore> store) {
         var c1 = spawn(store, 21, NORTH);
         var c2 = spawn(store, 22, NORTH);
         var c3 = spawn(store, 7, SOUTH);
@@ -520,7 +739,7 @@ public class Smoke extends JavaPlugin {
         h.addComponent(ModelComponent.getComponentType(), modelComponent);
         h.addComponent(PlayerSkinComponent.getComponentType(), skin);
         h.addComponent(TransformComponent.getComponentType(),
-                new TransformComponent(new Vector3d(10.5, 250.1, z + .5), new Rotation3f(0, yaw, 0)));
+                new TransformComponent(new Vector3d(10.5, CART_Y, z + .5), new Rotation3f(0, yaw, 0)));
         h.addComponent(HeadRotation.getComponentType(), new HeadRotation(new Rotation3f(0, yaw, 0)));
         // Capture outgoing Action packets without a live client.
         var updates = new ArrayList<PlayAnimation>();
@@ -562,14 +781,7 @@ public class Smoke extends JavaPlugin {
                 .queue(new PlayerInput.SetHead(head));
     }
     /** Opposite-facing carts. W uses the current view at rest and keeps its direction while rolling. */
-    IntConsumer seat(Store<EntityStore> store, BlockSection block) {
-        // Keep the five ascending rails and both plateaus within y=224..255.
-        int rail = BlockType.getAssetMap().getIndex("Rail");
-        int ramp = BlockType.getAssetMap().getIndex("Pandi_Rail_Slope");
-        int south = RotationTuple.index(Rotation.OneEighty, Rotation.None, Rotation.None);
-        for (int z = 1; z < 10; z++) block.set(10, 250, z, rail, 0, 0);
-        for (int z = 10; z < 15; z++) block.set(10, 250 + z - 10, z, ramp, south, 0);
-        for (int z = 15; z < 30; z++) block.set(10, 255, z, rail, 0, 0);
+    IntConsumer seat(Store<EntityStore> store) {
         var c1 = spawn(store, 5, NORTH);
         var c2 = spawn(store, 4, SOUTH);
         var rider = mount(store, c1, 5, NORTH);
@@ -631,12 +843,12 @@ public class Smoke extends JavaPlugin {
                 gaps.add(gap);
                 if (Math.abs(gap - 1) > .005)
                     problems.add("incline spacing");
-                if (Math.abs(p1.y - 250.1 - (p1.z - 10)) > .005
-                        || Math.abs(p2.y - 250.1 - (p2.z - 10)) > .005)
+                if (Math.abs(p1.y - CART_Y - (p1.z - 10)) > .005
+                        || Math.abs(p2.y - CART_Y - (p2.z - 10)) > .005)
                     problems.add("cart left incline");
             }
             if (step == 52) {
-                if (p1.z < 16 || Math.abs(p1.y - 255.1) > .01 || Math.abs(p2.y - 255.1) > .01)
+                if (p1.z < 16 || Math.abs(p1.y - (CART_Y + 5)) > .01 || Math.abs(p2.y - (CART_Y + 5)) > .01)
                     problems.add("did not climb 5 blocks");
                 if (gaps.size() < 4)
                     problems.add("too few grade samples");

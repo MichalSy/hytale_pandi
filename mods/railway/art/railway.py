@@ -141,7 +141,6 @@ def box(name, material, pos, size, angle=0, axis=(1,0,0), stop=False, cap=None, 
             if face != 'top':
                 b = h-b
             uv[j].uv = ((u+a)/railheads.SIZE, 1-(v+b)/railheads.SIZE)
-    ob['stop'] = stop
     parts[parent.name].append(ob)
 
 
@@ -162,7 +161,6 @@ def quad(label, center, size, angle, axis, uv_rect):
     for j,loop in enumerate(ob.data.loops):
         x,y,_ = ob.data.vertices[loop.vertex_index].co
         uv[j].uv = ((u+(x+.5)*w)/railheads.SIZE, 1-(v+(.5-y)*h)/railheads.SIZE)
-    ob['stop'] = False
     parts[parent.name].append(ob)
 
 
@@ -310,7 +308,40 @@ for side in (-9,9):
         box('Head',IRON,((a+b)/2,4.3,side),(3,2.6,b-a),pi/2,(0,1,0))
 
 
-def export(path, objects, remap=None):
+# The low end of the ramp is +Z. The upright feet stand just beyond its
+# last sleeper. Keep the beam below the tilted cart and the lamps outboard.
+begin('SlopeBuffer', (144,12,0))
+def end_piece(name, tile, x, width, bottom, top, front, back, **finish):
+    box(name, tile, (x,(bottom+top)/2,(front+back)/2),
+        (width,top-bottom,back-front), **finish)
+
+
+for x in (-13.75,13.75):
+    end_piece('Foot plate',IRON,x,4,0,1.5,14.4,16)
+    end_piece('Oak upright',WOOD,x,3,1.5,8.6,14.55,15.95)
+    end_piece('Foot stud',BRASS,x,1,.25,1.25,14.15,14.4)
+    end_piece('Lamp base',IRON,x,3.75,14.6,15.35,13.6,15.8)
+    end_piece('Red reflector',RED,x,3,15.35,18.1,13.8,15.6)
+    end_piece('Glass glint',IVORY,x-.6,.65,17,17.5,13.6,13.8)
+    end_piece('Visor',IRON,x,3.75,18.1,18.75,13.6,15.8)
+    end_piece('Brass cap',BRASS,x,2,18.75,19.25,14,15.4)
+for h in (8.6,13.95):
+    end_piece('Steel edge',IRON,0,31.5,h,h+.65,13.45,16,cap=POLISHED)
+end_piece('Oak transom',WOOD,0,26,9.25,13.95,13.75,15.75,ends=END)
+end_piece('Warning plate',STRIPES,0,26,9.25,13.95,13.5,13.75)
+for x in (-14.25,14.25):
+    end_piece('End strap',IRON,x,2.5,9.25,13.95,13.45,16)
+    for h in (10.25,12.95):
+        end_piece('Strap rivet',BRASS,x,1,h-.5,h+.5,13.15,13.45)
+for x in (-9,9):
+    # All parts over the rails must clear the running plane y + z = 21.6.
+    end_piece('Buffer mount',IRON,x,4,9.8,13.8,13.1,13.5)
+    end_piece('Plunger',POLISHED,x,2.5,10.55,13.05,12.6,13.1)
+    end_piece('Buffer rim',POLISHED,x,4.5,9.75,13.85,12.25,12.6)
+    end_piece('Rubber face',IRON,x,4,10,13.6,11.9,12.25)
+
+
+def export(path, objects):
     nodes = []
     for i,ob in enumerate(objects,1):
         p = to_blender.inverted() @ ob.location
@@ -321,9 +352,6 @@ def export(path, objects, remap=None):
         layout = {}
         for face in faces:
             x,y = ob[face]
-            if remap:
-                axes = (2,1) if face in ('left','right') else (0,2) if face in ('top','bottom') else (0,1)
-                x,y = remap((x,y),*(size[i] for i in axes))
             layout[face] = dict(offset=dict(x=x,y=y),mirror=dict(x=False,y=False),angle=0)
         stretch = [round(s/d,8) for s,d in zip(ob.scale,size)]
         if is_quad:
@@ -343,14 +371,21 @@ def export(path, objects, remap=None):
 
 for name,objects in parts.items():
     folder = rail_dir if name.startswith('Rail') else models
+    if name == 'SlopeBuffer':
+        objects = parts['Slope'] + objects
     export(folder / (name+'.blockymodel'),objects)
 for name,source in [('Rail_Slope','Slope'),('Rail_T','Switch')]:
     export(rail_dir / (name+'.blockymodel'),parts[source])
-stop_dir = common/'Items/PandiRailway'
-export(stop_dir/'Stop.blockymodel',[o for o in parts['Buffer'] if o['stop']],
-       railheads.stop_uv(bpy,atlas,stop_dir/'Stop.png'))
 if '--export-only' in sys.argv:
     raise SystemExit(0)
+
+# The export reuses the ramp geometry. Show it as linked meshes under the
+# second buffer in the editable scene as well.
+for source in parts['Slope']:
+    copy = source.copy()
+    copy.parent = parts['SlopeBuffer'][0].parent
+    scene.collection.objects.link(copy)
+    parts['SlopeBuffer'].append(copy)
 
 bpy.ops.object.camera_add(location=(65,-290,340))
 cam = bpy.context.object
@@ -368,6 +403,63 @@ bpy.ops.object.select_all(action='DESELECT')
 scene.render.filepath = '//Railway.png'
 bpy.context.preferences.filepaths.save_version = 0
 bpy.ops.wm.save_as_mainfile(filepath=str(art/'Railway.blend'),compress=True)
+if '--reconnect' in sys.argv:
+    # Render the two sides of one gap and the same tiles after placing one rail.
+    for group in parts.values():
+        for ob in group:
+            ob.hide_render = True
+
+    def track_piece(name, x, y, turns):
+        anchor = bpy.data.objects.new('Tile',None)
+        scene.collection.objects.link(anchor)
+        anchor.location = (x*32,y*32,0)
+        anchor.rotation_euler.z = turns*pi/2
+        for source in parts[name]:
+            copy = source.copy()
+            copy.parent = anchor
+            copy.hide_render = False
+            scene.collection.objects.link(copy)
+
+    def surface(color):
+        material = bpy.data.materials.new('Slate')
+        material.use_nodes = True
+        shader = material.node_tree.nodes.get('Principled BSDF')
+        shader.inputs['Base Color'].default_value = (*color,1)
+        shader.inputs['Roughness'].default_value = .93
+        return material
+
+    slate = [surface((.075,.104,.128)),surface((.085,.116,.14))]
+    floor = surface((.03,.04,.05))
+    bpy.ops.mesh.primitive_cube_add(size=1,location=(0,0,-3.15))
+    bpy.context.object.scale = (800,800,2)
+    bpy.context.object.data.materials.append(floor)
+    for i,x in enumerate((-4,1)):
+        for y in range(3):
+            for j in range(4):
+                bpy.ops.mesh.primitive_cube_add(size=1,location=((x+j)*32,(y-1)*32,-1))
+                tile = bpy.context.object
+                tile.scale = (31.7,31.7,2)
+                bpy.ops.object.transform_apply(location=False,rotation=False,scale=True)
+                tile.data.materials.append(slate[(j+y)%2])
+                tile.modifiers.new('Rim','BEVEL').width = .35
+        track_piece('Rail',x,0,0)
+        track_piece('Buffer',x,1,0)
+        track_piece('Buffer',x+3,-1,-1)
+        if i==0:
+            track_piece('Buffer',x,-1,2)
+            track_piece('Buffer',x+2,-1,1)
+        else:
+            track_piece('Rail_Corner_Left',x,-1,2)
+            for j in (1,2):
+                track_piece('Rail',x+j,-1,1)
+    cam.location = (0,-235,350)
+    cam.rotation_euler = (Vector((0,0,1))-cam.location).to_track_quat('-Z','Y').to_euler()
+    cam.data.ortho_scale = 314
+    scene.render.resolution_x,scene.render.resolution_y = 1640,594
+    scene.render.filepath = str(art/'Reconnect.png')
+    bpy.ops.render.render(write_still=True)
+    raise SystemExit(0)
+
 bpy.ops.render.render(write_still=True)
 
 # Isolated views are the source for the in-game icons.

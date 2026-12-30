@@ -13,6 +13,8 @@ import com.hypixel.hytale.component.system.tick.TickingSystem;
 import com.hypixel.hytale.protocol.MovementControllerType;
 import com.hypixel.hytale.server.core.modules.entity.component.TransformComponent;
 import com.hypixel.hytale.server.core.event.events.player.PlayerInputActionEvent;
+import com.hypixel.hytale.server.core.event.events.player.PlayerReadyEvent;
+import com.hypixel.hytale.server.core.universe.world.storage.ChunkStore;
 import com.hypixel.hytale.server.core.plugin.JavaPlugin;
 import com.hypixel.hytale.server.core.plugin.JavaPluginInit;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
@@ -25,11 +27,15 @@ public final class RailwayPlugin extends JavaPlugin {
     public RailwayPlugin(JavaPluginInit init) { super(init); }
 
     @Override protected void setup() {
+        getEventRegistry().registerGlobal(PlayerReadyEvent.class, RailInventory::onReady);
+        var networks = getChunkStoreRegistry().registerResource(RailNetwork.class,RailNetwork::new);
+        getChunkStoreRegistry().registerSystem(new RailNetwork.Sections(networks));
         var registry = getEntityStoreRegistry();
         var fleets = registry.registerResource(Fleet.class, Fleet::new);
+        registry.registerSystem(new RailInventory());
         registry.registerSystem(new CartInteraction());
         registry.registerSystem(new SeatSystem());
-        registry.registerSystem(new DriveSystem(fleets));
+        registry.registerSystem(new DriveSystem(fleets,networks));
         for (Controls.Key key : Controls.Key.values()) {
             String id = "Pandi_Rail_" + key.name();
             registerInputAction(PlayerInputActionEvent.Started.class, id, event ->
@@ -89,13 +95,20 @@ public final class RailwayPlugin extends JavaPlugin {
         private final Query<EntityStore> carts = Query.and(MinecartComponent.getComponentType(),
                 TransformComponent.getComponentType());
 
-        DriveSystem(ResourceType<EntityStore, Fleet> fleets) { this.fleets = fleets; }
+        private final ResourceType<ChunkStore, RailNetwork> networks;
+
+        DriveSystem(ResourceType<EntityStore, Fleet> fleets, ResourceType<ChunkStore, RailNetwork> networks) {
+            this.fleets = fleets;
+            this.networks = networks;
+        }
 
         @Override public Set<Dependency<EntityStore>> getDependencies() {
             return Set.of(new SystemDependency<>(Order.AFTER, MountSystems.HandleMountInput.class));
         }
 
         @Override public void tick(float dt, int systemIndex, Store<EntityStore> store) {
+            var chunks = store.getExternalData().getWorld().getChunkStore();
+            chunks.getStore().getResource(networks).update(chunks);
             var vehicles = new LinkedHashMap<Ref<EntityStore>, TransformComponent>();
             store.forEachChunk(carts, (ArchetypeChunk<EntityStore> chunk, CommandBuffer<EntityStore> _) -> {
                 for (int i = 0; i < chunk.size(); i++)

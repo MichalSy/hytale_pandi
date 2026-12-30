@@ -1,12 +1,9 @@
 {
   "TranslationProperties": {
-    "Name": "server.items.Pandi_Rail_Slope.name",
-    "Description": "server.items.Pandi_Rail_Slope.description"
+    "Name": "server.items.Rail.name",
+    "Description": "server.railway.description"
   },
-  "Icon": "Icons/ItemsGenerated/Pandi_Rail_Slope.png",
-  "Categories": [
-    "Blocks.Deco"
-  ],
+  "Icon": "Icons/ItemsGenerated/Rail.png",
   "Tags": {
     "Type": [
       "Rail"
@@ -15,25 +12,6 @@
   "Interactions": {
     "Primary": "Block_Primary",
     "Secondary": "Block_Secondary"
-  },
-  "Recipe": {
-    "TimeSeconds": 0.5,
-    "Input": [
-      {
-        "ItemId": "Rail",
-        "Quantity": 1
-      }
-    ],
-    "OutputQuantity": 1,
-    "BenchRequirement": [
-      {
-        "Id": "Workbench",
-        "Type": "Crafting",
-        "Categories": [
-          "Workbench_Tinkering"
-        ]
-      }
-    ]
   },
   "BlockType": {
     "DrawType": "Model",
@@ -53,30 +31,14 @@
     "PhysicalMaterialId": "Metal",
     "Gathering": {
       "Breaking": {
-        "GatherType": "SoftBlocks"
+        "GatherType": "SoftBlocks",
+        "ItemId": "Rail"
       }
     },
     "Support": {
       "Down": [
         {
           "FaceType": "Full"
-        }
-      ]
-    },
-    "Supporting": {
-      "South": [
-        {
-          "FaceType": "Rail"
-        }
-      ],
-      "DownSouth": [
-        {
-          "FaceType": "Rail"
-        }
-      ],
-      "UpNorth": [
-        {
-          "FaceType": "Rail"
         }
       ]
     },
@@ -107,13 +69,6 @@
           }
         }
       ]
-    },
-    "ConnectedBlockRuleSet": {
-      "Type": "CustomTemplate",
-      "TemplateShapeAssetId": "Pandi_RailEnd",
-      "TemplateShapeBlockPatterns": {
-        "RailEnd": "Pandi_Rail_Slope"
-      }
     }
   },
   "PlayerAnimationsId": "Item",

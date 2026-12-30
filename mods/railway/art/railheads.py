@@ -203,35 +203,3 @@ def atlas_with_treads(bpy, source, output):
     baked.save()
     baked.pack()
     return baked
-
-
-def stop_uv(bpy,atlas,output):
-    """Entity textures must live under Items. Repack only the stop's islands."""
-    data = np.array(atlas.pixels[:],dtype=np.float32).reshape(SIZE,SIZE,4)[::-1]
-    result = np.zeros((128,128,4),dtype=np.float32)
-    islands = []
-    for rect,w,h,x,y in [
-        (TRIMS[STRIPES],104,26,1,1), (BOARD[3],104,18,1,29),
-        (TRIMS[IRON],80,33,1,49), (TRIMS[POLISHED],80,33,1,84),
-        (TRIMS[WOOD],16,18,83,49), (END_GRAIN,14,18,101,49),
-        (TRIMS[BRASS],10,7,83,69), (TRIMS[RED],14,12,95,69),
-        (TRIMS[IVORY],3,2,111,69)
-    ]:
-        a,b,rw,rh = rect
-        u,v = a+(rw-w)//2,b+(rh-h)//2
-        islands.append((u,v,w,h,x,y))
-        result[y-1:y+h+1,x-1:x+w+1] = np.pad(data[v:v+h,u:u+w],((1,1),(1,1),(0,0)),mode='edge')
-    image = bpy.data.images.new('Automatic buffer • UV',128,128,alpha=True)
-    image.filepath_raw = str(output)
-    image.file_format = 'PNG'
-    image.pixels.foreach_set(result[::-1].ravel())
-    image.save()
-    bpy.data.images.remove(image)
-
-    def convert(offset,width,height):
-        for u,v,w,h,x,y in islands:
-            dx,dy = offset[0]-u,offset[1]-v
-            if 0<=dx<=w-width and 0<=dy<=h-height:
-                return x+dx,y+dy
-        raise ValueError(f'Unmapped buffer face {tuple(offset)}, size {width} x {height}')
-    return convert

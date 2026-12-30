@@ -47,14 +47,19 @@ final class WorldTrack implements Track.Map {
         if (section == null) return null;
         var type = BlockType.getAssetMap().getAsset(section.get(x, y, z));
         if (type == null) return null;
-        var rail = type.getRailConfig(section.getRotationIndex(x, y, z));
+        return decode(type,section.getRotationIndex(x,y,z));
+    }
+
+    static Track decode(BlockType type, int rotation) {
+        var rail = type.getRailConfig(rotation);
         if (rail == null || rail.points == null || rail.points.length < 2) return null;
         Vector3fc first = rail.points[0].point, last = rail.points[rail.points.length-1].point;
         Dir a = Dir.nearest(first.x() - .5, first.z() - .5);
         Dir b = Dir.nearest(last.x() - .5, last.z() - .5);
         // Hytale 0.8.3 uses straight rail points on both junction models.
         String model = type.getCustomModel();
-        if ("Pandi_Rail_Buffer".equals(type.getId())) return Track.of(null, b);
+        if ("Blocks/PandiRailway/Buffer.blockymodel".equals(model)) return Track.of(null,b);
+        if ("Blocks/PandiRailway/SlopeBuffer.blockymodel".equals(model)) return Track.of(a,a);
         if ("Pandi_Rail_Switch".equals(type.getId()) || "Blocks/Tinkering/Rails/Rail_T.blockymodel".equals(model))
             return Track.of(null, b, b.turn(1), b.turn(-1));
         if ("Blocks/Tinkering/Rails/Rail_Cross.blockymodel".equals(model))

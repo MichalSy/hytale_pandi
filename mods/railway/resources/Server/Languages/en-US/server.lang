@@ -1,9 +1,4 @@
-items.Pandi_Rail_Slope.name = Pandi's Inclined Rail
-items.Pandi_Rail_Slope.description = Connects tracks one block apart in height. Place on the lower block with the high end facing uphill.
-items.Pandi_Rail_Switch.name = Pandi's T-Junction
-items.Pandi_Rail_Switch.description = Rotate to line up the three exits. The driver chooses the route.
-items.Pandi_Rail_Buffer.name = Pandi's Buffer Stop
-items.Pandi_Rail_Buffer.description = Face the open end towards the approaching train.
+railway.description = Automatically connects adjacent rails into curves, switches, crossings and slopes. A buffer stop marks each end.
 railway.controls.forward = Minecart forward
 railway.controls.back = Brake and reverse minecart
 railway.controls.left = Turn left at switch

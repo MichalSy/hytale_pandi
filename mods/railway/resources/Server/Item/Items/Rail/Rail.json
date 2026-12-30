@@ -1,0 +1,96 @@
+{
+  "TranslationProperties": {
+    "Name": "server.items.Rail.name",
+    "Description": "server.railway.description"
+  },
+  "Icon": "Icons/ItemsGenerated/Rail.png",
+  "Categories": ["Blocks.Deco"],
+  "Tags": {"Type": ["Rail"]},
+  "Set": "Wood_Softwood_Planks",
+  "Interactions": {"Primary": "Block_Primary", "Secondary": "Block_Secondary"},
+  "Recipe": {
+    "TimeSeconds": 0.5,
+    "Input": [
+      {"ResourceTypeId": "Wood_Planks", "Quantity": 2},
+      {"ItemId": "Ingredient_Bar_Iron", "Quantity": 1}
+    ],
+    "OutputQuantity": 4,
+    "BenchRequirement": [
+      {"Type": "Crafting", "Id": "Workbench", "Categories": ["Workbench_Tinkering"]}
+    ]
+  },
+  "BlockType": {
+    "DrawType": "Model",
+    "CustomModel": "Blocks/Tinkering/Rails/Rail.blockymodel",
+    "CustomModelTexture": [{"Texture": "Blocks/Tinkering/Rails/Rail_Texture.png", "Weight": 1}],
+    "Opacity": "Transparent",
+    "Material": "Solid",
+    "Group": "Wood",
+    "VariantRotation": "NESW",
+    "HitboxType": "Rail",
+    "BlockParticleSetId": "Metal",
+    "BlockSoundSetId": "Metal",
+    "PhysicalMaterialId": "Metal",
+    "Gathering": {"Breaking": {"GatherType": "SoftBlocks"}},
+    "Support": {"Down": [{"FaceType": "Full"}]},
+    "Rail": {
+      "Points": [
+        {"Point": {"X": 0.5, "Y": 0.1, "Z": 0}, "Normal": {"X": 0, "Y": 1, "Z": 0}},
+        {"Point": {"X": 0.5, "Y": 0.1, "Z": 1}, "Normal": {"X": 0, "Y": 1, "Z": 0}}
+      ]
+    },
+    "State": {
+      "Definitions": {
+        "Corner_Left": {
+          "CustomModel": "Blocks/Tinkering/Rails/Rail_Corner_Left.blockymodel",
+          "FlipType": "Orthogonal",
+          "Rail": {
+            "Points": [
+              {"Point": {"X": 0, "Y": 0.1, "Z": 0.5}, "Normal": {"X": 0, "Y": 1, "Z": 0}},
+              {"Point": {"X": 0.3, "Y": 0.1, "Z": 0.5}, "Normal": {"X": 0, "Y": 1, "Z": 0}},
+              {"Point": {"X": 0.5, "Y": 0.1, "Z": 0.7}, "Normal": {"X": 0, "Y": 1, "Z": 0}},
+              {"Point": {"X": 0.5, "Y": 0.1, "Z": 1}, "Normal": {"X": 0, "Y": 1, "Z": 0}}
+            ]
+          }
+        },
+        "Corner_Right": {
+          "CustomModel": "Blocks/Tinkering/Rails/Rail_Corner_Right.blockymodel",
+          "FlipType": "OrthogonalInverse",
+          "Rail": {
+            "Points": [
+              {"Point": {"X": 1, "Y": 0.1, "Z": 0.5}, "Normal": {"X": 0, "Y": 1, "Z": 0}},
+              {"Point": {"X": 0.7, "Y": 0.1, "Z": 0.5}, "Normal": {"X": 0, "Y": 1, "Z": 0}},
+              {"Point": {"X": 0.5, "Y": 0.1, "Z": 0.7}, "Normal": {"X": 0, "Y": 1, "Z": 0}},
+              {"Point": {"X": 0.5, "Y": 0.1, "Z": 1}, "Normal": {"X": 0, "Y": 1, "Z": 0}}
+            ]
+          }
+        },
+        "T": {"CustomModel": "Blocks/Tinkering/Rails/Rail_T.blockymodel"},
+        "Cross": {"CustomModel": "Blocks/Tinkering/Rails/Rail_Cross.blockymodel"},
+        "Buffer": {"CustomModel": "Blocks/PandiRailway/Buffer.blockymodel"},
+        "Slope": {
+          "CustomModel": "Blocks/Tinkering/Rails/Rail_Slope.blockymodel",
+          "HitboxType": "Stairs",
+          "Rail": {
+            "Points": [
+              {"Point": {"X": 0.5, "Y": 1.1, "Z": 0}, "Normal": {"X": 0, "Y": 1, "Z": 1}},
+              {"Point": {"X": 0.5, "Y": 0.1, "Z": 1}, "Normal": {"X": 0, "Y": 1, "Z": 1}}
+            ]
+          }
+        },
+        "SlopeBuffer": {
+          "CustomModel": "Blocks/PandiRailway/SlopeBuffer.blockymodel",
+          "HitboxType": "Stairs",
+          "Rail": {
+            "Points": [
+              {"Point": {"X": 0.5, "Y": 1.1, "Z": 0}, "Normal": {"X": 0, "Y": 1, "Z": 1}},
+              {"Point": {"X": 0.5, "Y": 0.1, "Z": 1}, "Normal": {"X": 0, "Y": 1, "Z": 1}}
+            ]
+          }
+        }
+      }
+    }
+  },
+  "PlayerAnimationsId": "Item",
+  "ItemSoundSetId": "ISS_Blocks_Wood"
+}

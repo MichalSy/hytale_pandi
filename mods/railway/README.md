@@ -1,24 +1,34 @@
-# Pandi's Railway Mod 1.0.5
+# Pandi's Railway Mod 1.0.6
 
-Server-Mod für Hytale Release 0.8.3. Sie steuert normale Loren auf vorhandenen Schienen und ergänzt drei Bauteile. Bei einer gemeinsamen Welt installiert der Host die Mod und aktiviert sie in den Welteinstellungen.
-
-## Gleise in bestehenden Welten
-
-Gerade, Links- und Rechtskurven, Kreuzungen, Steigungen und T-Weichen erhalten auch auf bestehenden Strecken die neuen Modelle. Die Block-IDs, Anschlüsse und Rezepte der normalen Schienen bleiben erhalten. Die T-Weiche hat drei Anschlüsse mit jeweils zwei Schienen und offenen Rillen für die Spurkränze. Vier getrennte Eichenbalken tragen die Weiche. Der Fahrweg bleibt frei von Hebeln.
-
-Die Mod liefert die Modelle und Texturen unter den üblichen Hytale-Pfaden mit. Die Installation des Spiels bleibt unverändert. Wenn ein anderes Paket dieselben Schienen ersetzt, hängt das sichtbare Modell von der Ladereihenfolge ab.
+Server-Mod für Hytale Release 0.8.3. Bei einer gemeinsamen Welt installiert der Host die Mod und aktiviert sie in den Welteinstellungen.
 
 ## Eine Strecke bauen
 
-Alle Teile werden an der normalen Werkbank unter **Tüfteln** hergestellt. Im Kreativmodus findest du sie über die Suche nach „Pandi“.
+Du brauchst nur die **normale Schiene** (`Rail`). An der Werkbank unter **Tüfteln** ergeben zwei Holzbretter und ein Eisenbarren vier Schienen. Im Kreativmodus suchst du nach **Schiene**. Beim Abbauen im normalen Spielmodus erhältst du aus jeder Form wieder eine Schiene.
 
-| Teil | Material | Platzierung |
-| --- | --- | --- |
-| ![Rampe](resources/Common/Icons/ItemsGenerated/Pandi_Rail_Slope.png) Steigungsschiene | 1 Schiene | Auf den unteren Bodenblock setzen und die hohe Seite zum nächsten, einen Block höheren Gleis drehen. Die gleiche Schiene funktioniert bergab. |
-| ![Weiche](resources/Common/Icons/ItemsGenerated/Pandi_Rail_Switch.png) T-Weiche | 1 Schiene und 1 Eisenbarren | Die drei offenen Seiten mit den anschließenden Gleisen verbinden. Der Zug kann zwischen zwei Ausgängen wählen. |
-| ![Prellbock](resources/Common/Icons/ItemsGenerated/Pandi_Rail_Buffer.png) Prellbock | 1 Schiene und 1 Holzbrett | Am Streckenende anstelle der letzten Schiene setzen. Die offene Seite zeigt zum ankommenden Zug. |
+Setze jeweils eine Schiene auf einen festen Bodenblock. Beim Bauen und Abbauen prüft die Mod die vier direkten Nachbarfelder und den Höhenunterschied. Die Reihenfolge und die Blickrichtung beim Platzieren spielen für die Verbindung keine Rolle.
 
-Bei der Anfahrt auf ein offenes Gleisende erscheint automatisch ein Prellbock. Die letzte Schiene bleibt erhalten. Der Zug hält auf ihrer Mitte. Das temporäre Modell verschwindet, sobald der Zug wegfährt oder alle aussteigen. Ein selbst gebauter Prellbock bleibt stehen und beendet die Strecke auch dann, wenn dahinter noch Gleise liegen.
+| So liegen die Gleise | Daraus entsteht |
+| --- | --- |
+| Einzelnes Feld ohne Anschluss | Gerade in der gesetzten Ausrichtung |
+| Ein Anschluss | Prellbock am freien Ende, auch ohne Lore |
+| Zwei Anschlüsse gegenüber oder über Eck | Gerade oder Kurve |
+| Drei oder vier Anschlüsse auf einer Ebene | T-Weiche oder Kreuzung |
+| Nächstes Feld in Fahrtrichtung einen Block höher | Rampe auf dem unteren Feld, in beide Richtungen befahrbar |
+
+Für einen langen Anstieg baust du den Boden wie eine Treppe. Lege auf jede Stufe eine normale Schiene. Lass für eine Kurve oder eine Weiche ein ebenes Anschlussstück. Eine Rampe steigt immer gerade an. Wenn die Strecke am unteren Ende einer Rampe aufhört, sitzt der Prellbock direkt an ihrem Fuß.
+
+![Blender-Vorschau mit zwei offenen Enden links und durchgehender Kurve rechts](art/Reconnect.png)
+
+Links fehlt eine Schiene direkt hinter der Kurve. Beide offenen Enden haben jetzt Prellböcke. Rechts schließt eine einzige Schiene die Lücke. Die Kurve und die Gerade entstehen wieder automatisch.
+
+## Gleise in bestehenden Welten
+
+Beim Laden prüft die Mod auch vorhandene Gleise. Alte Steigungsschienen, T-Weichen und Prellböcke nehmen die Form an, die zu ihren Nachbarn passt. Ein alter Prellbock mitten in einer durchgehenden Strecke wird damit befahrbar. Soll der Zug dort weiter halten, lass hinter dem gewünschten Ende ein Feld frei.
+
+Alte Sonderteile in der Schnellleiste, im Inventar und im Rucksack werden beim Betreten der Welt im Verhältnis 1 zu 1 in normale Schienen umgewandelt. Bei Entnahmen aus einer Kiste wandelt die Mod nur die entnommenen Teile im Spielerinventar um. Die alten IDs dienen dem Laden bestehender Spielstände und haben keine eigenen Rezepte mehr.
+
+Die Mod liefert Modelle und Texturen im eigenen Paket mit. Wenn ein anderes Paket ebenfalls die Schiene `Rail` ersetzt, hängt die aktive Definition von der Ladereihenfolge ab.
 
 ## Pandis Lore
 
@@ -82,6 +92,8 @@ Der Befehl baut die Mod, prüft die Java-Fahrlogik und die Modellgeometrie und s
 | `seat` | Kniesitz, Aussteigen, Wagenorientierung, erneuter Druck auf W beim Rollen und im Stand, Gegenbremsen und Abstand auf fünf Steigungsschienen | `dist/railway/tests/seat.log` |
 | `coupling` | Warten nach dem Einstieg, Beschleunigung, Ausrollen, Halt und Ankuppeln an eine dritte Lore, Rückwärtsfahrt, Stillstand und Drehsinn der Räder für beide Ausrichtungen | `dist/railway/tests/coupling.log` |
 
+Noch vor der ersten Fahrt legt der Test eine Strecke aus normalen Schienen an. Er entfernt das Stück hinter einer Kurve und prüft beide Prellböcke, die Wiederverbindung, Weiche und Kreuzung. Außerdem testet er eine Rampe über eine Abschnittsgrenze, eine Fahrt über fünf Höhenstufen, die Umwandlung alter Blöcke, die Beute beim Abbau und die Anzahl der Rezepte. Die Inventartests prüfen volle Fächer und Teilentnahmen aus Kisten.
+
 Bei Erfolg erscheinen `Railway seat PASS` und `Railway coupling PASS`. Bei einem Fehler im jeweiligen Log nach `SMOKE` und der ersten Exception suchen. Jeder Server hat 120 Sekunden Zeit und muss `SMOKE PASS` und `Shutdown completed` melden. Erst nach beiden erfolgreichen Durchläufen ersetzt das Skript die JAR in `dist`. Für eine anschließende lokale Installation im selben Durchgang `--install` ergänzen.
 
 Die Tests senden echte Eingabeereignisse an den Server. Zwei simulierte Fahrgäste erhalten jeweils einen eigenen Skin. Der Test schlägt fehl, wenn sich während der Fahrt oder beim Aussteigen das Spielermodell oder der Skin ändert. Außerdem prüft er die Radstellungen, die Registrierung der Kniepose sowie die Start- und Stoppnachrichten an den eigenen Client. Der Geometrietest misst den Platz für die angewinkelten Beine mit Lederstiefeln und schweren Stiefeln am lokal installierten Spielermodell. Besonders große Ausrüstungsstücke können weiter herausragen. Die sichtbare Fußposition eines Spielers und die Darstellung im Client lassen sich nur im Spiel beurteilen. Für die Sichtprüfung im Client von Hytale 0.8.3 so vorgehen.
@@ -106,7 +118,7 @@ Der Server wird nur zum Kompilieren und Prüfen verwendet. Das Paket enthält da
 
 [Cart.blend](art/Cart.blend) enthält die Lore mit vier getrennten Radachsen. [cart.py](art/cart.py) exportiert das Modell, ein Inventarsymbol und eine 256 × 256 Pixel große UV-Karte. Darin stecken die Materialien der Gleise und vier [mit Imagegen erstellte Beschläge](art/Fittings.md). Die Radstellungen liegen unter [Wheels](resources/Common/Items/PandiRailway/Wheels). Der Server verwendet die Radgröße und die tatsächlich zurückgelegte Strecke für die Auswahl der Stellung.
 
-Die [Blender-Datei](art/Railway.blend) enthält alle sieben Modelle einschließlich beider Kurven. Das Skript [railway.py](art/railway.py) exportiert die Blockmodelle und rendert die Vorschau. Nur in einer frischen Sitzung ausführen, da das Skript die Szene zurücksetzt. Die Texturen für [Eichenholz](art/Oak.png), [Metall und Stirnholz](art/Forge.png) und [Warnmarkierungen](art/Materials.png) stammen aus Imagegen. Die Inventarsymbole zeigen gerenderte Ansichten der Modelle.
+Die [Blender-Datei](art/Railway.blend) enthält alle Gleisformen einschließlich beider Kurven und der Rampe mit Prellbock. Das Skript [railway.py](art/railway.py) exportiert die Blockmodelle und rendert die Vorschau. Nur in einer frischen Sitzung ausführen, da das Skript die Szene zurücksetzt. Die Texturen für [Eichenholz](art/Oak.png), [Metall und Stirnholz](art/Forge.png) und [Warnmarkierungen](art/Materials.png) stammen aus Imagegen. Die Inventarsymbole zeigen gerenderte Ansichten der Modelle.
 
 Für den Export mit Blender 5.3 wird Shapely 2.1 für das in Blender enthaltene Python 3.13 benötigt. Ein lokaler Build kann die Bibliothek über einen separaten Ordner laden.
 
@@ -115,7 +127,7 @@ uv pip install --target dist/rail-libs --python-version 3.13 --only-binary :all:
 blender -b --factory-startup --python-exit-code 1 --python mods/railway/art/railway.py -- --libraries "$PWD/dist/rail-libs"
 ```
 
-Nach dem Gleisexport die Lore neu erzeugen. Das optionale zweite Skript rendert zwei Loren in Blender. Es zeigt Vorwärtsfahrt, Halt und Rückwärtsfahrt mit den Radstellungen aus der Mod.
+Mit `--reconnect` als zusätzlichem Argument hinter dem Bibliothekspfad rendert Blender den Vergleich mit und ohne Lücke. Nach dem Gleisexport die Lore neu erzeugen. Das optionale zweite Skript rendert zwei Loren in Blender. Es zeigt Vorwärtsfahrt, Halt und Rückwärtsfahrt mit den Radstellungen aus der Mod.
 
 ```sh
 blender -b --factory-startup --python-exit-code 1 --python mods/railway/art/cart.py
@@ -125,6 +137,6 @@ ffmpeg -framerate 24 -start_number 1 -i dist/railway/CartFrames/cart-%04d.png -c
 
 ## UV-Mapping
 
-Alle Gleise und der platzierbare Prellbock verwenden [eine gemeinsame Textur mit 512 × 512 Pixeln](resources/Common/Blocks/Tinkering/Rails/Rail_Texture.png). Die Gerade besteht aus drei Schwellen, sechs Halteplatten und zwei durchgehenden Stahlprofilen. Die Platten enthalten die Schraubenköpfe und deren Schatten. Für die Balken gibt es vier Oberseiten, zwei Längsseiten und eine eigene Stirnholzfläche. Für den automatisch eingeblendeten Prellbock verlangt Hytale eine Textur außerhalb des Blockordners. Der Export packt dessen Flächen auf eine zweite Karte mit 128 × 128 Pixeln. Die Steigungen bestehen aus geschlossenen Stahlprofilen mit bündigen Anschlüssen. Die großen Materialvorlagen bleiben außerhalb der Mod.
+Alle Gleisformen einschließlich beider Prellböcke verwenden [eine gemeinsame Textur mit 512 × 512 Pixeln](resources/Common/Blocks/Tinkering/Rails/Rail_Texture.png). Die Gerade besteht aus drei Schwellen, sechs Halteplatten und zwei durchgehenden Stahlprofilen. Die Platten enthalten die Schraubenköpfe und deren Schatten. Für die Balken gibt es vier Oberseiten, zwei Längsseiten und eine eigene Stirnholzfläche. Die Steigungen bestehen aus geschlossenen Stahlprofilen mit bündigen Anschlüssen. Die großen Materialvorlagen bleiben außerhalb der Mod.
 
 [railheads.py](art/railheads.py) berechnet die Längsmaserung des Stahls entlang der Fahrwege und erzeugt aus den Umrissen die senkrechten Seitenwände. Beide Kurven teilen sich eine gedrehte UV-Insel. Die Weiche hat eine eigene Lauffläche mit Aussparungen für die Spurkränze. Beim Export werden Spurweite und Farbe an den Anschlüssen mit der Geraden verglichen. [geometry.py](test/geometry.py) prüft mit `--test` die UV-Grenzen, die gemeinsame Textur und überlappende Flächen.
