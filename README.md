@@ -4,9 +4,11 @@ Eigenständige Mods für Hytale Release 0.8.3. Jedes Thema hat einen eigenen Ord
 
 ## Pandi's Railway Mod
 
-![Steigungsschiene, T-Weiche und Prellbock aus der Blender-Datei](mods/railway/art/Railway.png)
+![Gerade, Kurven, Kreuzung, Steigung, T-Weiche und Prellbock aus Blender](mods/railway/art/Railway.png)
 
 [Anleitung und Quellcode](mods/railway) · [Blender-Modell](mods/railway/art/Railway.blend)
+
+Die Mod verleiht auch bereits verlegten Gleisen Holzschwellen, Stahlprofile und Messingbeschläge. Gerade, Links- und Rechtskurven, Kreuzungen, Steigungen und Weichen haben dieselbe Spurweite.
 
 Stelle die normalen Loren direkt hintereinander auf die Schienen und steige in Fahrtrichtung ein. Der erste Fahrer steuert den ganzen Zug. Schau vor einer Weiche in die gewünschte Richtung oder wähle sie mit `/zug links` oder `/zug rechts` vor. Am Ende des Gleises bleibt der Zug stehen. Die neuen Schienenteile findest du an der Werkbank unter **Tüfteln**.
 

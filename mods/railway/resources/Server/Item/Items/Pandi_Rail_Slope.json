@@ -40,7 +40,7 @@
     "CustomModel": "Blocks/PandiRailway/Slope.blockymodel",
     "CustomModelTexture": [
       {
-        "Texture": "Blocks/PandiRailway/Metalwork.png",
+        "Texture": "Blocks/Tinkering/Rails/Rail_Texture.png",
         "Weight": 1
       }
     ],

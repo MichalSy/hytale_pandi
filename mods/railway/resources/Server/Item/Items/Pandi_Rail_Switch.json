@@ -44,7 +44,7 @@
     "CustomModel": "Blocks/PandiRailway/Switch.blockymodel",
     "CustomModelTexture": [
       {
-        "Texture": "Blocks/PandiRailway/Metalwork.png",
+        "Texture": "Blocks/Tinkering/Rails/Rail_Texture.png",
         "Weight": 1
       }
     ],

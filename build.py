@@ -6,6 +6,7 @@ from pathlib import Path
 import shutil
 import struct
 import subprocess
+import sys
 import tempfile
 import zipfile
 
@@ -57,6 +58,9 @@ def compile_plugin(classes):
         compile_dir(project / 'test', tests)
         subprocess.run(['java', '-ea', '-cp', os.pathsep.join(map(str, (classes, tests, server))),
                         manifest['Main'].rsplit('.', 1)[0] + '.Tests'], check=True)
+        geometry = project / 'test/geometry.py'
+        if geometry.is_file():
+            subprocess.run([sys.executable, geometry], check=True)
 
 
 with tempfile.TemporaryDirectory(dir=output.parent) as work:
