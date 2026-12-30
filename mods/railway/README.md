@@ -1,4 +1,4 @@
-# Pandi's Railway Mod 1.0.4
+# Pandi's Railway Mod 1.0.5
 
 Server-Mod für Hytale Release 0.8.3. Sie steuert normale Loren auf vorhandenen Schienen und ergänzt drei Bauteile. Bei einer gemeinsamen Welt installiert der Host die Mod und aktiviert sie in den Welteinstellungen.
 
@@ -28,7 +28,9 @@ Bei der Anfahrt auf ein offenes Gleisende erscheint automatisch ein Prellbock. D
 
 An der Werkbank unter **Tüfteln** kostet die normale Lore zwölf Eisenbarren. Die Mod verwendet weiter den Spielgegenstand `Rail_Kart`. Bereits platzierte Loren erhalten in der aktiven Welt ebenfalls das neue Aussehen. Im normalen Modus lässt die Lore beim Abbau ihren Gegenstand fallen. Im Kreativmodus verschwindet sie wie im Grundspiel.
 
-Der Wagen hat Eichenbretter, genietete Stahlkanten, eine Messinglaterne und seitliche Panda-Plaketten. Der obere Rand ist knapp drei Viertel eines Blocks lang. Im Innenraum liegt ein flaches Polster. Fahrer und Mitfahrer sitzen auf den angewinkelten Unterschenkeln. Die [Kniepose](resources/Common/Characters/Animations/PandiRailway/Kneel.blockyanim) bewegt nur die Beine. Kleidung, Schuhe und Rüstung bleiben angelegt. Beim Aussteigen entfernt die Mod die Pose wieder.
+Der Wagen hat Eichenbretter, genietete Stahlkanten, eine Messinglaterne und seitliche Panda-Plaketten. Der obere Rand ist knapp drei Viertel eines Blocks lang. Im Innenraum liegt ein flaches Polster. Fahrer und Mitfahrer sitzen auf den angewinkelten Unterschenkeln. Die [Kniepose](resources/Common/Characters/Animations/PandiRailway/Kneel.blockyanim) bewegt nur die Beine. Die Mod spielt sie als eigene [Aktion](resources/Server/Item/Animations/PandiRailway.json) ab und beendet sie beim Aussteigen. Sie ersetzt weder das Spielermodell noch den Skin.
+
+Falls nach einer Fahrt mit Version 1.0.4 Haare oder Kleidung fehlen, nach dem Update die Welt verlassen und erneut öffnen. Hytale lädt dann das Spielermodell und den Skin gemeinsam. Eine Änderung am gespeicherten Outfit ist dafür nicht nötig.
 
 Jede Lore behält beim Einsteigen, Ankuppeln und Richtungswechsel ihre eigene Ausrichtung. Zwei entgegengesetzt aufgestellte Wagen können gemeinsam fahren. Alle vier Räder jeder Lore rollen passend zu ihrem Wagenkasten. Ein durchgehender Stahlstreifen bildet die Lauffläche jedes Rads.
 
@@ -82,7 +84,12 @@ Der Befehl baut die Mod, prüft die Java-Fahrlogik und die Modellgeometrie und s
 
 Bei Erfolg erscheinen `Railway seat PASS` und `Railway coupling PASS`. Bei einem Fehler im jeweiligen Log nach `SMOKE` und der ersten Exception suchen. Jeder Server hat 120 Sekunden Zeit und muss `SMOKE PASS` und `Shutdown completed` melden. Erst nach beiden erfolgreichen Durchläufen ersetzt das Skript die JAR in `dist`. Für eine anschließende lokale Installation im selben Durchgang `--install` ergänzen.
 
-Die Tests senden echte Eingabeereignisse an den Server. Sie prüfen die Radstellungen, die Meldung der Kniepose an den eigenen Client und die Rückkehr zum ursprünglichen Modell beim Aussteigen. Der Geometrietest misst den Platz für die angewinkelten Beine mit Lederstiefeln und schweren Stiefeln am lokal installierten Spielermodell. Besonders große Ausrüstungsstücke können weiter herausragen. Die sichtbare Fußposition eines Spielers und die Darstellung im Client lassen sich nur im Spiel beurteilen. Für die Sichtprüfung mit F einsteigen, die Kamera seitlich drehen und bei langsamer Fahrt die goldene Markierung am Rad beobachten. Nach dem Halt und beim Rückwärtsfahren erneut prüfen.
+Die Tests senden echte Eingabeereignisse an den Server. Zwei simulierte Fahrgäste erhalten jeweils einen eigenen Skin. Der Test schlägt fehl, wenn sich während der Fahrt oder beim Aussteigen das Spielermodell oder der Skin ändert. Außerdem prüft er die Radstellungen, die Registrierung der Kniepose sowie die Start- und Stoppnachrichten an den eigenen Client. Der Geometrietest misst den Platz für die angewinkelten Beine mit Lederstiefeln und schweren Stiefeln am lokal installierten Spielermodell. Besonders große Ausrüstungsstücke können weiter herausragen. Die sichtbare Fußposition eines Spielers und die Darstellung im Client lassen sich nur im Spiel beurteilen. Für die Sichtprüfung im Client von Hytale 0.8.3 so vorgehen.
+
+1. Vor dem Einstieg Haare, Kleidung und Schuhe prüfen. Mit F einsteigen und in der Außenansicht die Kamera seitlich drehen.
+2. Im Stand und beim Fahren mit W prüfen, ob Knie und Schuhe im Wagen bleiben. Die goldene Markierung am Rad beim Anfahren, Anhalten und Rückwärtsfahren beobachten.
+3. Mit F aussteigen, gehen und erneut einsteigen. Die Figur muss das gleiche Outfit behalten und außerhalb der Lore normal laufen.
+4. Im neuesten `UserData/Logs/*_client.log` nach `No animation with id PandiRailKneel` suchen. Diese Meldung bedeutet, dass der Client die Pose nicht auflösen konnte, selbst wenn der Server alle Tests besteht.
 
 ## Bauen und prüfen
 

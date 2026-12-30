@@ -3,17 +3,24 @@ package smoke;
 import com.hypixel.hytale.builtin.mounts.*;
 import com.hypixel.hytale.builtin.mounts.vehicle.MinecartComponent;
 import com.hypixel.hytale.component.*;
+import com.hypixel.hytale.component.query.Query;
+import com.hypixel.hytale.component.system.RefChangeSystem;
 import com.hypixel.hytale.event.IEventDispatcher;
 import com.hypixel.hytale.math.vector.Rotation3f;
 import com.hypixel.hytale.protocol.AnimationSlot;
 import com.hypixel.hytale.protocol.InteractionType;
 import com.hypixel.hytale.protocol.MovementControllerType;
+import com.hypixel.hytale.protocol.PlayerSkin;
+import com.hypixel.hytale.protocol.ToClientPacket;
+import com.hypixel.hytale.protocol.packets.entities.PlayAnimation;
 import com.hypixel.hytale.server.core.*;
 import com.hypixel.hytale.server.core.asset.type.blocktype.config.*;
 import com.hypixel.hytale.server.core.asset.type.inputaction.InputActionDefinition;
+import com.hypixel.hytale.server.core.asset.type.itemanimation.config.ItemPlayerAnimations;
 import com.hypixel.hytale.server.core.asset.type.model.config.*;
 import com.hypixel.hytale.server.core.command.system.CommandContext;
 import com.hypixel.hytale.server.core.command.system.basecommands.CommandBase;
+import com.hypixel.hytale.server.core.cosmetics.CosmeticsModule;
 import com.hypixel.hytale.server.core.entity.UUIDComponent;
 import com.hypixel.hytale.server.core.entity.entities.Player;
 import com.hypixel.hytale.server.core.event.events.player.PlayerInputActionEvent;
@@ -40,6 +47,7 @@ import org.joml.Vector3f;
 public class Smoke extends JavaPlugin {
     private static final float NORTH = 0, SOUTH = (float) Math.PI;
     private static final int SEAT_END = 161;
+    private static final String ANIMATIONS = "PandiRailway";
     private static final String KNEEL = "PandiRailKneel";
     private static final boolean TWO = "1".equals(System.getenv("TWO"));
     private final Clock clock = new Clock();
@@ -76,6 +84,16 @@ public class Smoke extends JavaPlugin {
     @Override
     protected void setup() {
         getEntityStoreRegistry().registerSystem(clock);
+        getEntityStoreRegistry().registerSystem(new RiderGuard<ModelComponent>() {
+            @Override public ComponentType<EntityStore, ModelComponent> componentType() {
+                return ModelComponent.getComponentType();
+            }
+        });
+        getEntityStoreRegistry().registerSystem(new RiderGuard<PlayerSkinComponent>() {
+            @Override public ComponentType<EntityStore, PlayerSkinComponent> componentType() {
+                return PlayerSkinComponent.getComponentType();
+            }
+        });
         getCommandRegistry().registerCommand(new CommandBase("trainsmoke", "Railway integration checks") {
             @Override
             protected void executeSync(CommandContext context) {
@@ -93,6 +111,12 @@ public class Smoke extends JavaPlugin {
     }
 
     private void run(World world, Ref<ChunkStore> ref) {
+        var asset = ItemPlayerAnimations.getAssetMap().getAsset(ANIMATIONS);
+        var pose = asset == null ? null : asset.getAnimations().get(KNEEL);
+        if (pose == null || asset.getAnimations().size() != 1 || !pose.looping
+                || !"Characters/Animations/PandiRailway/Kneel.blockyanim".equals(pose.thirdPerson)
+                || !pose.thirdPerson.equals(pose.thirdPersonMoving))
+            throw new AssertionError("missing looping third-person animation " + ANIMATIONS + "/" + KNEEL);
         var store = world.getEntityStore().getStore();
         var chunks = world.getChunkStore().getStore();
         chunks.tryRemoveComponent(ref, ChunkStore.REGISTRY.getNonTickingComponentType());
@@ -112,13 +136,14 @@ public class Smoke extends JavaPlugin {
         clock.sample = step -> {
             try {
                 carts.forEach((car, check) -> check.observe(store, car));
+                riders.forEach((rider, check) -> check.verifyAppearance(store, rider));
                 if (step == 0)
                     return;
                 section.resetActiveTimer();
                 // Leave both simulated players alive long enough to observe dismount cleanup.
                 if (step > end) {
                     if (step == end + 3) {
-                        riders.forEach((rider, check) -> check.verify(store, rider, false));
+                        riders.forEach((rider, check) -> check.verifyPacket(store, rider, false));
                         finish(null);
                     }
                     return;
@@ -153,36 +178,61 @@ public class Smoke extends JavaPlugin {
         }
     }
 
-    /** Snapshot the network model before mounting, including each rider's individual clothing colour. */
-    private record RiderCheck(int mountedStep, com.hypixel.hytale.protocol.Model original,
-                              List<com.hypixel.hytale.protocol.packets.entities.PlayAnimation> updates) {
-        void verify(Store<EntityStore> store, Ref<EntityStore> rider, boolean mounted) {
-            var model = store.getComponent(rider, ModelComponent.getComponentType()).getModel();
-            var current = model.toPacket();
+    /** Also catch replacements that are reverted before the next tick can observe them. */
+    private abstract class RiderGuard<T extends Component<EntityStore>> extends RefChangeSystem<EntityStore, T> {
+        @Override public Query<EntityStore> getQuery() { return componentType(); }
+
+        @Override public void onComponentAdded(Ref<EntityStore> ref, T value, Store<EntityStore> store,
+                                               CommandBuffer<EntityStore> commands) {}
+
+        @Override public void onComponentSet(Ref<EntityStore> ref, T before, T after, Store<EntityStore> store,
+                                             CommandBuffer<EntityStore> commands) {
+            if (riders.containsKey(ref) && before != after)
+                problems.add("replaced rider " + before.getClass().getSimpleName());
+        }
+
+        @Override public void onComponentRemoved(Ref<EntityStore> ref, T value, Store<EntityStore> store,
+                                                 CommandBuffer<EntityStore> commands) {
+            if (riders.containsKey(ref))
+                problems.add("removed rider " + value.getClass().getSimpleName());
+        }
+    }
+
+    /** Riding is a transient Action packet. Player components and their contents must be untouched. */
+    private record RiderCheck(int mountedStep, ModelComponent model, PlayerSkinComponent skin,
+                              com.hypixel.hytale.protocol.Model original, PlayerSkin originalSkin,
+                              List<PlayAnimation> updates) {
+        void verifyAppearance(Store<EntityStore> store, Ref<EntityStore> rider) {
+            if (store.getComponent(rider, ModelComponent.getComponentType()) != model
+                    || store.getComponent(rider, PlayerSkinComponent.getComponentType()) != skin)
+                throw new AssertionError("replaced player model or skin component");
+            if (!originalSkin.equals(skin.getPlayerSkin()))
+                throw new AssertionError("modified player skin or clothing");
+            var current = model.getModel().toPacket();
             if (!Objects.equals(original.assetId, current.assetId) || !Objects.equals(original.path, current.path)
                     || !Objects.equals(original.texture, current.texture) || original.scale != current.scale
                     || !Objects.equals(original.gradientSet, current.gradientSet)
                     || !Objects.equals(original.gradientId, current.gradientId)
                     || !Arrays.equals(original.attachments, current.attachments))
-                throw new AssertionError("player appearance changed, mounted=" + mounted);
+                throw new AssertionError("modified player model or attachments");
+            if (!original.animationSets.equals(current.animationSets)
+                    || !original.animationSets.keySet().equals(model.getModel().getAnimationSetMap().keySet())
+                    || store.getComponent(rider, ActiveAnimationComponent.getComponentType()) != null)
+                throw new AssertionError("rider animations changed outside the Action packet");
+        }
 
-            var active = store.getComponent(rider, ActiveAnimationComponent.getComponentType());
-            String status = active == null ? null : active.getActiveAnimations()[AnimationSlot.Status.ordinal()];
-            var pose = current.animationSets.get(KNEEL);
-            int entity = store.getComponent(rider,NetworkId.getComponentType()).getId();
-            if (updates.isEmpty() || updates.getLast().entityId != entity
-                    || !Objects.equals(updates.getLast().animationId, mounted ? KNEEL : null))
-                throw new AssertionError("incorrect pose packet for local rider, mounted=" + mounted);
-            if (mounted) {
-                if (!KNEEL.equals(status) || pose == null || pose.animations == null || pose.animations.length == 0
-                        || !model.getAnimationSetMap().containsKey(KNEEL))
-                    throw new AssertionError("missing kneeling pose, status=" + status);
-            } else {
-                if (store.getComponent(rider, MountedComponent.getComponentType()) != null || KNEEL.equals(status)
-                        || model.getAnimationSetMap().containsKey(KNEEL)
-                        || !original.animationSets.equals(current.animationSets))
-                    throw new AssertionError("player model not restored after dismount, status=" + status);
-                System.out.println("SMOKE restored model=" + current.assetId + " status=" + status);
+        void verifyPacket(Store<EntityStore> store, Ref<EntityStore> rider, boolean mounted) {
+            int entity = store.getComponent(rider, NetworkId.getComponentType()).getId();
+            // The same viewer may also receive the other passenger's pose.
+            var packet = updates.reversed().stream().filter(p -> p.entityId == entity).findFirst().orElse(null);
+            if (packet == null || packet.slot != AnimationSlot.Action
+                    || !Objects.equals(packet.animationId, mounted ? KNEEL : null)
+                    || !Objects.equals(packet.itemAnimationsId, mounted ? ANIMATIONS : null))
+                throw new AssertionError("incorrect local rider Action packet, mounted=" + mounted);
+            if (!mounted) {
+                if (store.getComponent(rider, MountedComponent.getComponentType()) != null)
+                    throw new AssertionError("rider did not dismount");
+                System.out.println("SMOKE dismounted with unchanged model and skin, Action stopped");
             }
         }
     }
@@ -194,11 +244,12 @@ public class Smoke extends JavaPlugin {
                     || !"Cart".equals(seat.getAnchorNodeName()))
                 problems.add("missing Cart anchor or Passenger controller");
             var check = riders.get(rider);
-            // Allow the model update to reach the tracker before requiring a live pose.
+            // Allow three input steps for the local pose packet.
             if (clock.step >= check.mountedStep() + 3)
-                check.verify(store, rider, true);
+                check.verifyPacket(store, rider, true);
             if (clock.step == check.mountedStep() + 3)
-                System.out.println("SMOKE mounted model=" + check.original().assetId + " status=" + KNEEL);
+                System.out.println("SMOKE mounted model=" + check.original().assetId
+                        + " Action=" + ANIMATIONS + "/" + KNEEL);
         }
         store.forEachChunk(ModelComponent.getComponentType(),
                 (ArchetypeChunk<EntityStore> chunk, CommandBuffer<EntityStore> _) -> {
@@ -463,24 +514,27 @@ public class Smoke extends JavaPlugin {
                 "Cosmetics/Pants/Pants_Slim_Textures/Jean_Ultrafaded_Greyscale.png",
                 "Jean_Generic", riders.isEmpty() ? "Blue" : "BluePastel", 1);
         var model = base.withAttachments(outfit, base.getConditionalAttachmentIds());
-        h.addComponent(ModelComponent.getComponentType(), new ModelComponent(model));
+        var modelComponent = new ModelComponent(model);
+        // Generate a repeatable, fully populated skin without reading any player's profile.
+        var skin = new PlayerSkinComponent(CosmeticsModule.get().generateRandomSkin(new Random(z)));
+        h.addComponent(ModelComponent.getComponentType(), modelComponent);
+        h.addComponent(PlayerSkinComponent.getComponentType(), skin);
         h.addComponent(TransformComponent.getComponentType(),
                 new TransformComponent(new Vector3d(10.5, 250.1, z + .5), new Rotation3f(0, yaw, 0)));
         h.addComponent(HeadRotation.getComponentType(), new HeadRotation(new Rotation3f(0, yaw, 0)));
-        // Capture the local rider's status messages without a live client.
-        var updates = new ArrayList<com.hypixel.hytale.protocol.packets.entities.PlayAnimation>();
+        // Capture outgoing Action packets without a live client.
+        var updates = new ArrayList<PlayAnimation>();
         var player = new PlayerRef(h, UUID.randomUUID(), "SimRail" + z,
                 "en-US", new com.hypixel.hytale.server.core.io.PacketHandler(null, null) {
                     public String getIdentifier() {
                         return "smoke";
                     }
                     public void accept(com.hypixel.hytale.protocol.ToServerPacket p) {}
-                    public void writeNoCache(com.hypixel.hytale.protocol.ToClientPacket p) {
-                        if (p instanceof com.hypixel.hytale.protocol.packets.entities.PlayAnimation animation
-                                && animation.slot == AnimationSlot.Status) updates.add(animation);
-                    }
-                    public void write(com.hypixel.hytale.protocol.ToClientPacket p) {}
-                    public boolean writePacket(com.hypixel.hytale.protocol.ToClientPacket p, boolean cache) {
+                    public void writeNoCache(ToClientPacket p) { writePacket(p, false); }
+                    public void write(ToClientPacket p) { writePacket(p, true); }
+                    public boolean writePacket(ToClientPacket p, boolean cache) {
+                        if (p instanceof PlayAnimation animation && animation.slot == AnimationSlot.Action)
+                            updates.add(animation.clone());
                         return true;
                     }
                 }, new ChunkTracker());
@@ -488,11 +542,14 @@ public class Smoke extends JavaPlugin {
         var rider = store.addEntity(h, AddReason.SPAWN);
         ensureNetworkId(store, rider);
         player.addedToStore(rider);
-        riders.put(rider, new RiderCheck(clock.step, model.toPacket().clone(), updates));
+        var check = new RiderCheck(clock.step, modelComponent, skin,
+                model.toPacket().clone(), skin.getPlayerSkin().clone(), updates);
+        riders.put(rider, check);
         store.addComponent(rider, PlayerRef.getComponentType(), player);
         store.addComponent(rider, MountedComponent.getComponentType(),
                 MountedComponent.forEntity(
                         cart, 0, "Mount-Attachment", new Vector3f(), MovementControllerType.Minecart));
+        check.verifyAppearance(store, rider);
         return rider;
     }
 

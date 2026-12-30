@@ -1,0 +1,12 @@
+{
+  "WiggleWeights": {},
+  "Animations": {
+    "PandiRailKneel": {
+      "ThirdPerson": "Characters/Animations/PandiRailway/Kneel.blockyanim",
+      "ThirdPersonMoving": "Characters/Animations/PandiRailway/Kneel.blockyanim",
+      "Looping": true,
+      "BlendingDuration": 0.05,
+      "Speed": 1.0
+    }
+  }
+}
