@@ -1,4 +1,4 @@
-# Pandi's Railway Mod 1.0.7
+# Pandi's Railway Mod 1.0.13
 
 Server-Mod für Hytale Release 0.8.3. Bei einer gemeinsamen Welt installiert der Host die Mod und aktiviert sie in den Welteinstellungen.
 
@@ -38,17 +38,31 @@ Die Mod liefert Modelle und Texturen im eigenen Paket mit. Wenn ein anderes Pake
 
 An der Werkbank unter **Tüfteln** kostet die normale Lore zwölf Eisenbarren. Die Mod verwendet weiter den Spielgegenstand `Rail_Kart`. Bereits platzierte Loren erhalten in der aktiven Welt ebenfalls das neue Aussehen. Im normalen Modus lässt die Lore beim Abbau ihren Gegenstand fallen. Im Kreativmodus verschwindet sie wie im Grundspiel.
 
-Der Wagen hat Eichenbretter, genietete Stahlkanten, eine Messinglaterne und seitliche Panda-Plaketten. Der obere Rand ist knapp drei Viertel eines Blocks lang. Im Innenraum liegt ein flaches Polster. Fahrer und Mitfahrer sitzen auf den angewinkelten Unterschenkeln. Die [Kniepose](resources/Common/Characters/Animations/PandiRailway/Kneel.blockyanim) bewegt nur die Beine. Die Mod spielt sie als eigene [Aktion](resources/Server/Item/Animations/PandiRailway.json) ab und beendet sie beim Aussteigen. Sie ersetzt weder das Spielermodell noch den Skin.
+Der Wagen hat Eichenbretter, genietete Stahlkanten, eine Messinglaterne und seitliche Panda-Plaketten. Der obere Rand ist knapp drei Viertel eines Blocks lang. Im Innenraum liegt ein flaches Polster. Fahrer und Mitfahrer sitzen auf den angewinkelten Unterschenkeln. Im Stand kannst du dich zu einem der beiden Wagenenden drehen. Bei einem Blick zur Seite bleibt die Figur längs im Wagen sitzen. Während der Fahrt kannst du dich umschauen, ohne dich auf dem Polster umzudrehen. Die Mod spielt die [Knieposen](resources/Server/Item/Animations/PandiRailway.json) als eigene Aktion ab und beendet sie beim Aussteigen. Spielermodell und Skin bleiben erhalten.
 
 Falls nach einer Fahrt mit Version 1.0.4 Haare oder Kleidung fehlen, nach dem Update die Welt verlassen und erneut öffnen. Hytale lädt dann das Spielermodell und den Skin gemeinsam. Eine Änderung am gespeicherten Outfit ist dafür nicht nötig.
 
 Jede Lore behält beim Einsteigen, Ankuppeln und Richtungswechsel ihre eigene Ausrichtung. Zwei entgegengesetzt aufgestellte Wagen können gemeinsam fahren. Alle vier Räder jeder Lore rollen passend zu ihrem Wagenkasten. Ein durchgehender Stahlstreifen bildet die Lauffläche jedes Rads.
 
+### Fahranzeige
+
+Beim Einsteigen erscheint unten links der [Fahrhebel mit Tacho](resources/Common/UI/Custom/Hud/PandiRailway/Drive.ui). Alle Mitfahrenden sehen das Tempo des Zuges. Die Mod steuert sich über die Tastatur und schreibt keine Hinweise in den Chat.
+
+Beim Einsteigen werden beide Hände frei und die Bauvorschau verschwindet. Solange du in der Lore sitzt, ist das Inventar gesperrt und die Schnellleiste ausgeblendet. Mausrad und Zifferntasten ändern die Auswahl nicht. Auch im Stand kannst du keine Blöcke setzen oder abbauen. Mit **F** steigst du aus und kannst mit dem vorher ausgewählten Gegenstand weiterbauen.
+
+- Der rote Knauf bewegt sich beim Vorwärtsfahren nach oben und beim Rückwärtsfahren nach unten. Beim Ausrollen nähert er sich mit sinkendem Tempo der Mitte. Beim Bremsen bleibt er bis zum Stillstand auf derselben Seite.
+- Der Tacho zeigt ganze km/h an. Ein Block zählt als ein Meter. Fünf Blöcke pro Sekunde ergeben 18 km/h. Solange die Lore rollt, zeigt der Tacho mindestens 1 km/h an. Der Hebel und die Nadel bewegen sich auch zwischen den ganzzahligen Werten.
+- Beim Aussteigen verschwindet die Anzeige. Andere HUDs bleiben erhalten. Die [Grafiken](art/DriveHud.md) stammen aus Imagegen.
+
 ### Blick und Geräusche während der Fahrt
 
-Beim Einsteigen wechselt jeder Fahrgast automatisch in die Ego-Perspektive. Der Sitz liegt auf der Mittellinie des Wagens und folgt der Neigung der Lore. Hytale glättet die Blickdrehung am eigenen Spieler. Die Sitzposition folgt der Lore unmittelbar. Du kannst dich mit der Maus umsehen. Der übliche Wechsel in die Außenansicht ist während der Fahrt gesperrt. Beim Aussteigen gibt die Mod die Kamera wieder an den Spielmodus zurück.
+Du behältst beim Einsteigen die gewählte Perspektive. In der **Außenansicht** führt Hytale die normale Schulterkamera mit deinem gewohnten Abstand, auch in Kurven und am Hang. Jeder Fahrgast kann sich mit der Maus frei umsehen.
 
-Ein Zug hat eine gemeinsame Geräuschquelle. Beim Anfahren und erneuten Beschleunigen hörst du das Anziehen der Räder. Das Rollgeräusch wechselt mit dem Tempo zwischen drei Stufen und endet beim Halt. Hältst du die Gegentaste, hörst du die Bremse. Beim Ausrollen mit losgelassenen Tasten bleibt sie leise. Die [Geräusche](resources/Common/Sounds/PandiRailway) wurden mit ElevenLabs erzeugt und für die Mod gemischt. Ihre Lautstärke richtet sich nach dem Regler für Soundeffekte.
+In der **Ego-Ansicht** bleibt auf ebenen Geraden die Spielkamera aktiv. Die [Lorenkamera](src/pandi/railway/RideCamera.java) lässt den Blick in Kurven sanft nachziehen. Am Hang folgt der Blick der Steigung. Schaust du quer zur Strecke, bleibt der Horizont waagerecht. Sobald die Bewegung abgeklungen ist, übernimmt Hytale wieder.
+
+Mit **V** wechselst du zu Fuß und in der Lore die Perspektive. Hytale 0.8.3 meldet dem Server den Tastendruck, aber keine aktuelle Kameraeinstellung. Wenn du V umbelegst, wähle für Hytales Perspektivwechsel und „Lorenansicht wechseln“ dieselbe Taste. So erkennt die Mod, in welcher Ansicht sie den Blick unterstützen soll. Ein Wechsel während der aktiven Blickhilfe gilt bis zum nächsten Wechsel oder bis zum Aussteigen.
+
+Pro Zug gibt es eine gemeinsame Geräuschquelle. Die Lautstärke des Rollens steigt mit der Geschwindigkeit und sinkt beim Ausrollen oder Bremsen. Im Stand startet kein neuer Ton, auch wenn du am Prellbock W hältst. Kurze, überblendete Aufnahmen verhindern ein dauerhaftes Rollgeräusch. Das zuletzt gestartete Stück klingt in weniger als 0,2 Sekunden aus. Anfahren und aktives Bremsen haben eigene Geräusche. Ab 9 km/h Aufprallgeschwindigkeit erklingt am Prellbock einmalig ein Stoß an der vordersten Lore. Die Lautstärke steigt mit dem Tempo. Rangieren, Ankuppeln und das Halten von W gegen den Prellbock lösen keinen weiteren Stoß aus. Die [Aufnahmen](resources/Common/Sounds/PandiRailway) wurden mit ElevenLabs erzeugt und für die Mod gemischt.
 
 ## Zusammen fahren
 
@@ -63,6 +77,7 @@ Wer zuerst einsteigt, fährt den Zug. Die Loren warten, bis der Fahrer losfährt
 | Taste | Wirkung |
 | --- | --- |
 | **F** | Einsteigen oder aussteigen |
+| **V** | Die eigene Ansicht in der Lore wechseln |
 | **W** | Im Stand die Blickrichtung übernehmen und beschleunigen. Bei Rückwärtsfahrt zuerst bremsen. |
 | **S** | Bremsen. Halte S über den Stillstand hinaus, um rückwärts zu fahren. |
 | **A** oder **D** | Vor der Weiche links oder rechts wählen. Halte die Taste, bis die Zugspitze in die Weiche einfährt. |
@@ -70,16 +85,6 @@ Wer zuerst einsteigt, fährt den Zug. Die Loren warten, bis der Fahrer losfährt
 Nach zwei Sekunden erreichst du das Höchsttempo von fünf Blöcken pro Sekunde. Wenn du W oder S loslässt, rollt der Zug bei vollem Tempo auf freier Strecke noch etwa 19 Blöcke in knapp acht Sekunden. Mit der Gegentaste bremst du aus voller Fahrt in weniger als einer Sekunde.
 
 Ohne Richtungswahl fährt der Zug nach Möglichkeit geradeaus. Die Weiche richtet sich nach der Fahrtrichtung des Zuges. Du kannst dich dabei umsehen. Am Gleisende hält der ganze Zug. Mit der Gegentaste kannst du wieder wegfahren.
-
-### Optionale Befehle
-
-| Befehl | Wirkung |
-| --- | --- |
-| `/zug` | Hilfe anzeigen |
-| `/zug stopp` | Den ganzen Zug anhalten |
-| `/zug start` | Automatisch weiterfahren, bis du mit W oder S übernimmst |
-| `/zug zurück` oder `/zug zurueck` | Umkehren und vom anderen Zugende aus losfahren |
-| `/zug links`, `/zug rechts`, `/zug geradeaus` | Die nächste echte Abzweigung vorwählen. Die Vorwahl hat Vorrang vor A und D. |
 
 Die Mod steuert normale Loren in der aktivierten Welt. Bei fehlenden, falsch ausgerichteten oder noch nicht geladenen Schienen fährt der Zug nicht weiter.
 
@@ -93,22 +98,73 @@ python3 build.py railway --headless
 
 Der Befehl baut die Mod, prüft die Java-Fahrlogik und die Modellgeometrie und startet dann nacheinander zwei lokale Server. Jeder Lauf bekommt eine leere temporäre Welt und ein separates [Test-Plugin](test/smoke/Smoke.java). Beide Server binden sich ausschließlich an `127.0.0.1:0`. Das Betriebssystem wählt den lokalen Port. Der Server läuft offline, braucht keinen Spielclient und beendet sich nach dem Test. Die bestehenden Spielstände und installierten Mods bleiben unberührt.
 
-| Test mit zwei simulierten Fahrgästen | Geprüftes Verhalten | Protokoll im Projektordner |
+| Test mit simulierten Fahrgästen | Geprüftes Verhalten | Protokoll im Projektordner |
 | --- | --- | --- |
-| `seat` | Mittiger Sitz, Kniesitz, Kamerapaket und Freigabe beim Aussteigen, Wagenorientierung, erneuter Druck auf W, Gegenbremsen und Abstand auf fünf Steigungsschienen | `dist/railway/tests/seat.log` |
-| `coupling` | Warten nach dem Einstieg, drei Tempostufen des Rollgeräuschs, Ausrollen, Halt und Ankuppeln an eine dritte Lore, Rückwärtsfahrt, Stillstand und Drehsinn der Räder für beide Ausrichtungen | `dist/railway/tests/coupling.log` |
+| `seat` | Mittiger Sitz, Kniesitz, Kamerawinkel auf einer S-Kurve sowie bergauf und bergab, Wechsel mit V je Fahrgast, Wagenorientierung, erneuter Druck auf W, Gegenbremsen und Abstand auf fünf Steigungsschienen | `dist/railway/tests/seat.log` |
+| `coupling` | Mausblick und Körperdrehung im Stand und während der Fahrt, Geräusche ohne Dauerschleifen, Ausrollen, Halt und Ankuppeln an eine dritte Lore, Rückwärtsfahrt, Stillstand und Drehsinn der Räder für beide Ausrichtungen | `dist/railway/tests/coupling.log` |
 
 Noch vor der ersten Fahrt legt der Test eine Strecke aus normalen Schienen an. Er entfernt das Stück hinter einer Kurve und prüft beide Prellböcke, die Wiederverbindung, Weiche und Kreuzung. Außerdem testet er eine Rampe über eine Abschnittsgrenze, eine Fahrt über fünf Höhenstufen, die Umwandlung alter Blöcke, die Beute beim Abbau und die Anzahl der Rezepte. Die Inventartests prüfen volle Fächer und Teilentnahmen aus Kisten.
 
 Bei Erfolg erscheinen `Railway seat PASS` und `Railway coupling PASS`. Bei einem Fehler im jeweiligen Log nach `SMOKE` und der ersten Exception suchen. Jeder Server hat 120 Sekunden Zeit und muss `SMOKE PASS` und `Shutdown completed` melden. Erst nach beiden erfolgreichen Durchläufen ersetzt das Skript die JAR in `dist`. Für eine anschließende lokale Installation im selben Durchgang `--install` ergänzen.
 
-Die Tests senden echte Eingabeereignisse an den Server. Zwei simulierte Fahrgäste erhalten jeweils einen eigenen Skin. Der Test schlägt fehl, wenn sich während der Fahrt oder beim Aussteigen das Spielermodell oder der Skin ändert. Außerdem prüft er die Radstellungen, die Registrierung der Kniepose sowie die Start- und Stoppnachrichten an den eigenen Client. Der Geometrietest misst den Platz für die angewinkelten Beine mit Lederstiefeln und schweren Stiefeln am lokal installierten Spielermodell. Besonders große Ausrüstungsstücke können weiter herausragen. Die sichtbare Fußposition eines Spielers und die Darstellung im Client lassen sich nur im Spiel beurteilen. Für die Sichtprüfung im Client von Hytale 0.8.3 so vorgehen.
+Die Tests senden echte Eingabeereignisse an den Server. Jeder simulierte Fahrgast erhält einen eigenen Skin. Im Sitztest fahren zwei weitere Loren durch Kurven. Bei einer drückt der Fahrgast vor dem Einsteigen V. Auf dieser Strecke darf die Mod bis zum Aussteigen kein Kamerapaket senden. Die andere Lore fährt in der Ego-Ansicht durch eine S-Kurve. Der Test simuliert die verzögerten, interpolierten Blickwinkel, die Hytale als Passagier in einer Kurve meldet. Er misst die gesendeten Kamerawinkel und erkennt ein Überdrehen in beiden Kurven. Zwischen den Kurven und nach der zweiten Kurve muss die native Ego-Ansicht wieder aktiv sein. Der Test kontrolliert zusätzlich V im Stand und während der Fahrt. Beim Aussteigen darf nur eine aktive Kamerasteuerung eine Freigabe senden. Der Kupplungstest sendet die Blickrichtung des Passagiers und kontrolliert die Drehung der Sitzpose. Die Java-Tests prüfen Hebelposition, Tacho, Lautstärke, Ende des Rollens und die Aufprallschwelle am Prellbock. Der Test schlägt fehl, wenn sich während der Fahrt oder beim Aussteigen das Spielermodell oder der Skin ändert. Außerdem prüft er die Radstellungen, die Registrierung der Kniepose sowie die Start- und Stoppnachrichten an den eigenen Client. Der Geometrietest misst den Platz für die angewinkelten Beine mit Lederstiefeln und schweren Stiefeln am lokal installierten Spielermodell. Besonders große Ausrüstungsstücke können weiter herausragen. Die sichtbare Fußposition eines Spielers und die Darstellung im Client lassen sich nur im Spiel beurteilen. Für die Sichtprüfung im Client von Hytale 0.8.3 so vorgehen.
 
-1. Mit F einsteigen. Auf einer Geraden und auf einer Rampe nach unten schauen. Die Sitzposition sollte in beiden Fahrtrichtungen mittig bleiben.
-2. Durch eine Kurve und über eine Kuppe fahren. Die Blickrichtung sollte sanft nachziehen. Beim Umschauen muss der Zug seine Richtung behalten.
-3. Mit W beschleunigen, loslassen und mit S bremsen. Das Rollen sollte beim Ausrollen langsamer werden und beim Halt aufhören. Mit einer zweiten Lore wiederholen und prüfen, dass sich die Lautstärke nicht verdoppelt.
-4. Mit F aussteigen und die Ansicht wechseln. Die Figur muss das gleiche Outfit behalten und normal laufen. Ein zweiter Spieler kann während der Fahrt den Kniesitz und die goldenen Radmarkierungen von außen überprüfen.
+1. Zu Fuß mit V in die Außenansicht wechseln. Mit F einsteigen und die Schulterseite und den Abstand mit der Ansicht vor dem Einsteigen vergleichen. Im Stand die Maus zum anderen Wagenende drehen. Die Figur sollte sich mitdrehen, die Lore stehen bleiben. Zurück in der Ego-Ansicht mit W losfahren. Die Sitzposition sollte auch auf einer Rampe mittig bleiben.
+2. In der Ego-Ansicht erneut einsteigen. Die Maus stillhalten und durch eine Kurve sowie über eine Kuppe fahren. Der Blick sollte sanft nachziehen, sich am Anstieg heben und am Gefälle senken. In der nächsten Kurve mit der Maus in beide Richtungen schauen. Der Zug sollte seine Richtung und die Figur ihre Sitzposition behalten.
+3. Mit W beschleunigen, loslassen und mit S bremsen. Prüfen, dass Hebel und Nadel mit sinkendem Tempo zurückgehen. S über den Halt hinaus halten. Der Hebel muss in die untere Hälfte wechseln. Am Prellbock S gedrückt halten. Bei schnellem Aufprall muss genau ein Stoß zu hören sein. Das Rollen sollte beim Ausrollen langsamer werden und beim Halt aufhören. Mit einer zweiten Lore wiederholen und prüfen, dass sich die Lautstärke nicht verdoppelt.
+4. Mit F aussteigen. Eine Schiene in Slot 2 auswählen und mit F wieder einsteigen. Die Schnellleiste muss verschwinden. Im Stand und während der Fahrt über Zifferntasten und Mausrad zwischen belegten und leeren Slots wechseln und Tab drücken. Die Beine müssen in der Lore und der Körper längs ausgerichtet bleiben. Das Inventar muss geschlossen bleiben. Einen Platzierungsversuch auf freiem Boden prüfen. Nach dem Aussteigen müssen die Instrumente verschwinden, Slot 2 unverändert aktiv sein und Tab das Inventar öffnen. Die Figur muss das gleiche Outfit behalten und normal laufen. Ein zweiter Spieler kann während der Fahrt den Kniesitz und die goldenen Radmarkierungen von außen überprüfen.
 5. Im neuesten `UserData/Logs/*_client.log` nach `No animation with id PandiRailKneel` suchen. Diese Meldung bedeutet, dass der Client die Pose nicht auflösen konnte, selbst wenn der Server alle Tests besteht.
+
+### Spieltest mit Kiko unter Linux
+
+Die sichtbare Sitzhöhe und kurze Gegenbewegungen der Kamera brauchen einen Test im Hytale-Client. Den angemeldeten Client vom Launcher verwenden. Ein separat gestarteter Offline-Client braucht eine Anmeldung des Launchers. Die aktive Welt im Spielmenü speichern und verlassen, bevor man sie für Tests kopiert. Das Original beim Test geschlossen lassen.
+
+Für den lokalen Testplatz liegt der Kiko-Helfer unter `~/.local/share/hytale_pandi/rail-kiko`, der Quellcode daneben in `kiko-src`. Der Helfer stammt aus Kikos Desktopwerkzeugen und wird getrennt von der Mod installiert. Bei Bedarf dort mit `cargo build --offline` bauen und `target/debug/rail-kiko` als Helfer verwenden. Auf einem anderen Testplatz kann `RAIL_KIKO` auf die passende ausführbare Datei zeigen. Der Befehl `kiko` startet die Avatar-App. Das [Testskript](../../tools/railway_client.py) verwendet direkt den Fensterhelfer mit `DISPLAY=:0`. Bei einem Fokuswechsel bricht es ab. Die Fensteraufnahme benötigt das aktive Hytale-Fenster unter X11 oder XWayland. Die Eingabe unter Wayland benötigt den ydotool-Dienst.
+
+Für den Mausradtest hat der lokale Helfer `~/.local/share/hytale_pandi/rail-kiko-scroll` den zusätzlichen Befehl `scroll`. Der Patch liegt als `rail-kiko-scroll.patch` daneben. Das Skript wählt diesen Helfer für den Mausradtest automatisch, solange `RAIL_KIKO` nicht gesetzt ist. Mit `python tools/railway_client.py scroll 1` und `python tools/railway_client.py scroll -1` in beide Richtungen prüfen. Erst zu Fuß kontrollieren, dass die Auswahl tatsächlich wechselt. Dieselben Eingaben im Stand, während der Fahrt und nach dem Aussteigen wiederholen.
+
+**Warum die Sperre zwei Teile hat**
+[Hytales Spielmodi](https://docs.hytale.com/assets/entity/gamemode/) trennen den Zugriff auf das Inventar von den Handaktionen. `PreventInventoryAccess` sperrt das Inventar. [RideLock](src/pandi/railway/RideLock.java) hebt mit dem [für Update 8 dokumentierten Slotwert −1](https://hytale.com/news/2026/12/update-8-patch-notes) nur die Auswahl auf. Die [Interaktionen](https://docs.hytale.com/assets/item/interactions/) `SwapFrom` und `SwapTo` verwenden in der Lore eine leere Aktion. Damit kann der Client den Wechsel per Mausrad gar nicht erst starten. Die pauschale Option `OverrideAllInteractions` sperrt auch Fahrtasten in `InputActionPacketHandler`. Die Kniepose braucht `AnimationSlot.Action`, denn `ServerAction` findet das Item-Animationsset in 0.8.3 nicht. Der Servertest prüft eine volle Schnellleiste und die Wiederherstellung zuvor gesetzter Sperren und Aktionen.
+
+Für wiederholbare Fahrten steht am lokalen Testplatz das separate Werkzeug `~/.local/share/hytale_pandi/sitzprobe/Sitzprobe.jar` mit Quellcode und Buildskript bereit. **Nur in einer frischen Wegwerfwelt verwenden.** Die Datei gehört ausschließlich in deren `mods`-Ordner. In der Testwelt `Sim:Sitzprobe` und Railway aktivieren. Beide Testbefehle setzen die Figur in eine Lore. Sie überschreiben beim Aufbau Blöcke in Y 247 bis 253 und Z 0 bis 31. Mit `/sitzprobe` entsteht in X 1 bis 17 eine Strecke durch zwei gegenläufige Kurven, über eine Rampe und bis zum Prellbock. Mit `/gerade` entsteht in X 20 bis 26 eine gerade Strecke für 28 Blöcke Fahrt. Für eine zweite Fahrt in derselben Sitzung mit F aussteigen, die Bestätigung abwarten und den gewünschten Befehl erneut ausführen. Beim Neustart eine frische Kopie verwenden, damit keine alten Loren auf dem Testgleis stehen.
+
+In der Ego-Ansicht zu Fuß starten. Bei freigegebener Fensteraufnahme und aktivem Spiel aus dem Projektordner ausführen. `pos X Y` erwartet Pixel der unskalierten Aufnahme ab der linken oberen Fensterecke. `look DX DY` bewegt die Maus relativ. Vor jeder neuen Szene die Ausrichtung prüfen.
+
+```bash
+mkdir -p dist/railway/client
+python3 tools/railway_client.py hold v 145
+sleep 1
+python3 tools/railway_client.py shot dist/railway/client/start.png
+python3 tools/railway_client.py keys Eingabe
+python3 tools/railway_client.py text '/sitzprobe'
+python3 tools/railway_client.py keys Eingabe
+sleep 3
+python3 tools/railway_client.py look 0 165
+python3 tools/railway_client.py video dist/railway/client/fahrt.mp4 --seconds 11 &
+aufnahme=$!
+sleep 0.6
+python3 tools/railway_client.py hold w 4000
+python3 tools/railway_client.py hold w 4000
+wait "$aufnahme"
+```
+
+- Nach dem Aussteigen die aktive Ansicht prüfen. Für die zweite Fahrt zu Fuß in die Ego-Ansicht wechseln und ab dem ersten `keys Eingabe` mit einem anderen Dateinamen wiederholen. Die Aufnahmen sind stumm. Nach der gesamten Sequenz mit dem Video-Skill beide Kurven und die Kuppe zeitlich dichter prüfen. Für ein kleineres Video bei Bedarf mit FFmpeg die Breite auf 768 Pixel reduzieren und alle Bilder behalten.
+- Für den Standtest mit V nach außen wechseln. Seitlich auf das Polster schauen, dann in die Gegenrichtung und zurück zur Seite. Die Figur muss längs sitzen und in beiden Stellungen gleich tief im Wagen bleiben. Die Kniepose lässt `Origin`, `Mount-Attachment` und `Pelvis` frei, damit das Spiel das Becken um 45 Modelleinheiten absenkt.
+- Für eine Kurve die Maus ruhen lassen. In Hytale 0.8.3 enthält die gemeldete Kopfdrehung bereits die Wagendrehung. Den Wagenwinkel nur zum Erkennen der Kurve verwenden. Während des Einlenkens den geglätteten Winkel direkt übernehmen, damit die lokale Passagierkamera den Blick nicht kurz gegen die neue Richtung zieht. Neben der Endrichtung die Bewegung einer festen Kante im Hintergrund prüfen.
+- Für den Vergleich auf ebener Strecke mit `/gerade` starten. Bis zum Prellbock W halten, die Maus nach dem Ausrichten ruhen lassen. Bei beiden Ansichten darf die Mod auf einer ebenen Geraden ohne Tastendruck kein `SetServerCamera` schicken. Eine eigene Kamera am Spieler kann beim Fahren kurz relativ zur Lore zurückspringen. Die Java-Tests prüfen Strecke, Sitzposition und Blickwinkel über 150 Blockwechsel pro Richtung.
+- Beide Ansichten separat prüfen. Hytale übermittelt bei der gemeinsamen Belegung von V die Aktion `Pandi_Rail_View` auch zu Fuß. [RiderPose](src/pandi/railway/RiderPose.java) merkt sich den Wechsel pro Spieler über den Ausstieg hinaus. Den Test mit V vor dem Einstieg, auf der Geraden und beim Einlenken wiederholen. Auf der Außenfahrt durchgehend Hytales Schulterkamera verwenden. Eine eigene zentrierte Kamera verändert Bildausschnitt und Abstand. In der Ego-Ansicht nach jedem Eingriff die Kamera freigeben. Im Stand liefert `HeadRotation` die Blickrichtung für den Start.
+- Die Aufnahme mit 30 Bildern pro Sekunde kann einzelne Bilder überspringen oder wiederholen. Auf festen Boden neben dem Gleis achten und denselben Abschnitt mehrmals prüfen. Zur Diagnose mit der Serverposition, der vom Tracker übermittelten Position und dem Weg aus Geschwindigkeit und Tickdauer vergleichen.
+- Bei einem einzelnen Rücksprung mit versetzten Farbflächen die Fahrt mit einer zweiten Aufnahme vergleichen. Am lokalen Testplatz liest `RAIL_KIKO="$HOME/.local/share/hytale_pandi/rail-kiko-x11" python3 tools/railway_client.py video dist/railway/client/vergleich.mp4 --seconds 11` das aktive Hytale-Fenster direkt über X11 mit 15 Bildern pro Sekunde aus. Der zugehörige Patch `rail-kiko-x11.patch` liegt neben dem Helfer. In einer Kopie von `kiko-src` mit `patch -p1` anwenden und mit `cargo build --offline` bauen. Bei halber Bildrate können sehr kurze Sprünge unentdeckt bleiben.
+
+### Springen auf einer Geraden messen
+
+In der Testwelt zu Fuß die Außenansicht wählen und `/gerade` ausführen. Am lokalen Testplatz mit `python3 tools/railway_client.py look 0 165` die Kamera leicht senken. Vor dem Anfahren die Kamera zur Ruhe kommen lassen. Acht Sekunden bei festem Blick bis zum Prellbock aufzeichnen. Zuerst die gesamte Fahrt und dann die auffälligen Stellen mit dem Video-Skill ansehen. Ergänzend misst das [Prüfskript](../../tools/railway_stability.py) mit Python ab 3.10 und OpenCV die Lage der Wagenrückwand gegenüber dem ersten Bild.
+
+```sh
+python3 tools/railway_stability.py dist/railway/client/Gerade.mp4
+```
+
+Bei der lokalen Schulterkamera liegt die Mitte der Rückwand bei 45,6 Prozent der Bildbreite. Der Ausschnitt beginnt bei 81,6 Prozent der Bildhöhe. Bei anderen Einstellungen mit `--center` und `--top` die Position als Bruchteil der Breite und Höhe angeben. Für die gegenüberliegende Schulter zum Beispiel `--center 0.544` verwenden. Der Ausschnitt muss über der Schnellleiste liegen und die Rückwand erfassen. Die Messung gilt nur bei festem Blick auf ebenem Gleis. Sie erfasst die Position des Wagens im Bild. Ausgelassene Bilder oder Schwankungen der Bildrate lassen sich damit nicht feststellen.
 
 ## Bauen und prüfen
 

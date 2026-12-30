@@ -12,7 +12,9 @@ Baue die ganze Strecke mit der **normalen Schiene**. An der Werkbank unter **Tü
 
 Steige mit **F** ein. Schau im Stand in die gewünschte Fahrtrichtung, halte **W** zum Beschleunigen und lass zum Ausrollen los. Die Lore dreht sich beim Einstieg und beim Richtungswechsel nicht um. Erst nach einem Halt entscheidet ein neuer Druck auf **W** wieder anhand der Blickrichtung. **S** bremst und fährt bei längerem Halten rückwärts. Halte an der Weiche **A** für links oder **D** für rechts. Am Gleisende hält der Zug. Beim Auffahren auf eine stehende Lore hält er an und kuppelt sie automatisch an. Drücke **W** oder **S** erneut, um gemeinsam weiterzufahren.
 
-Die Ego-Kamera sitzt mittig in der Lore und glättet die Blickdrehung. Das Rollgeräusch passt sich dem Tempo an. Beim Beschleunigen und Bremsen kommen eigene Geräusche hinzu.
+Beim Einsteigen werden beide Hände frei. Die Schnellleiste, der Slotwechsel und das Bauen bleiben bis zum Aussteigen gesperrt. Danach ist wieder der vorherige Slot aktiv.
+
+Im Stand dreht sich die Figur mit deiner Blickrichtung. Während der Fahrt kannst du dich frei umschauen. Beim Einsteigen behältst du deine Perspektive. In der Außenansicht bleibt die normale Schulterkamera von Hytale aktiv. In der Ego-Ansicht folgt der Blick Kurven und Steigungen mit leichter Verzögerung. Mit **V** wechselst du in der Lore zwischen Ego- und Außenansicht. Der Hebel zeigt Fahrtrichtung und Geschwindigkeit an, der Tacho die Geschwindigkeit in ganzen km/h. Beide folgen der Bewegung auch beim Ausrollen. Das Rollgeräusch passt sich dem Tempo an. Bei schneller Fahrt hörst du den Aufprall am Prellbock. Beim Beschleunigen und Bremsen kommen eigene Geräusche hinzu.
 
 ## Pandi's Playground Mod
 
