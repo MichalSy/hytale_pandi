@@ -18,7 +18,6 @@ BEND = (1, 1, LENGTH, LENGTH)
 TURNOUT = (243, 1, LENGTH, LENGTH)
 STEEL = (485, 1, WIDTH, LENGTH)
 PROFILE = (1, 243, LENGTH, HEIGHT)
-INCLINE = (1, 356, 124, 152)
 BOARD = [(1+229*(i%2), 266+45*(i//2), 225, 41) for i in range(4)]
 EDGE = [(243, 243, 225, 18), (230, 356, 225, 18)]
 END_GRAIN = (460, 266, 41, 18)
@@ -176,16 +175,6 @@ def atlas_with_treads(bpy, source, output):
     profile[:,:,:3] *= np.interp(np.arange(HEIGHT),[0,1,3,6,7,9,14,16,17,19],
                                   [1.32,1.9,1.17,.82,.39,.61,.48,.9,1.41,.4])[:,None,None]
     put(PROFILE,profile)
-    # Both halves of each rising web reuse one UV island. Its vertical
-    # boundaries stop exactly at the join, including at a change of grade.
-    w,h = INCLINE[2:]
-    depth = 2.6*2**.5
-    x = (np.arange(w)[None,:]+.5)*16/w
-    y = (np.arange(h)[:,None]+.5)*(16+depth)/h
-    rows = np.clip((y-x)*HEIGHT/depth,0,HEIGHT-1).astype(int)
-    slope = profile[rows,np.arange(w)]
-    slope[:,:,3] = (x<=y)&(y<=x+depth)
-    put(INCLINE,slope)
     # Take each top from a single plank, preserving the worn rim. All cuts
     # follow the long axis. End faces have their own annual-ring island.
     for i,number in enumerate((2,5,4,0)):

@@ -60,7 +60,7 @@ def begin(name, origin):
     parts[name] = []
 
 
-def box(name, material, pos, size, angle=0, axis=(1,0,0), stop=False, cap=None, ends=None):
+def box(name, material, pos, size, angle=0, axis=(1,0,0), stop=False, cap=None, ends=None, profile=None):
     """Use one full atlas, including distinct wood end grain and worn rail crowns."""
     ob = bpy.data.objects.new(name, cube_mesh.copy())
     scene.collection.objects.link(ob)
@@ -86,6 +86,8 @@ def box(name, material, pos, size, angle=0, axis=(1,0,0), stop=False, cap=None, 
         board_number += 1
         dims = [round(s*railheads.PITCH) for s in size]
         dims[1] = 18
+    elif profile:
+        dims = [railheads.WIDTH,profile[1],railheads.LENGTH]
     elif head:
         dims = [railheads.WIDTH,railheads.HEIGHT,round(size[2]*railheads.PITCH)]
     elif plate:
@@ -110,7 +112,12 @@ def box(name, material, pos, size, angle=0, axis=(1,0,0), stop=False, cap=None, 
         axes = [(2,1),(0,2),(0,1)][side]
         w,h = [dims[i] for i in axes]
         rect = railheads.TRIMS[tile]
-        if head:
+        if profile and side!=1:
+            pu,pv,pw,_ = railheads.PROFILE
+            rect = (pu,pv+profile[0],pw,profile[1])
+        elif profile:
+            rect = railheads.STEEL
+        elif head:
             rect = railheads.STEEL if side==1 else railheads.PROFILE
         elif timber and side==1:
             rect = railheads.BOARD[board]
@@ -186,15 +193,28 @@ def girder(x):
     box('Head',IRON,(x,4.3,0),(3,2.6,32))
 
 
+def incline(x):
+    # A single rotated box would stick out at one end and leave a gap at
+    # the other. Stack slanted, opaque strips with their ends inside z=±16.
+    # Each strip uses its own rows of the same steel profile as level track.
+    rows = [0,1,6,11,16,railheads.HEIGHT]
+
+    # A thin running surface leaves less than a quarter texel of bevel.
+    depths = [0, .04, .68, 1.32, 1.96, 2.6]
+    # Quantize shared boundaries before deriving centers. Independent rounding
+    # at model export can otherwise produce coincident slivers along the seam.
+    bounds = [round(sqrt(2)*d,4) for d in depths]
+    for start,end,a,b in zip(rows,rows[1:],bounds,bounds[1:]):
+        height = (b-a)/sqrt(2)
+        center = 21.6 - (a+b)/2
+        box('Inclined head',IRON,(x,center,0),(3,height,32*sqrt(2)-height),
+            pi/4,profile=(start,end-start))
+
+
 begin('Slope', (-48,12,0))
 base = 16 + 5.6*(1-sqrt(2))
 for x in (-9,9):
-    quad('Inclined tread',(x,21.6,0),(3,32*sqrt(2)),-pi/4,(1,0,0),railheads.STEEL)
-    depth = 2.6*sqrt(2)
-    for sign in (-1,1):
-        for z in (-8,8):
-            quad('Inclined profile',(x+sign*1.5,21.6-depth/2-z,z),(16,16+depth),
-                 -pi/2,(0,1,0),railheads.INCLINE)
+    incline(x)
     # Vertical supports meet the lower edge of the sleepers.
     for z in (-32/3,0):
         top = base-z-1.7

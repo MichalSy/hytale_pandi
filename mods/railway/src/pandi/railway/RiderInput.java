@@ -8,7 +8,7 @@ import com.hypixel.hytale.server.core.modules.entity.component.HeadRotation;
 import com.hypixel.hytale.server.core.universe.PlayerRef;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 
-/** Steering uses the player's head yaw, independent of the cart's body rotation. */
+/** Head yaw chooses the initial forward end only. Steering comes from held keys. */
 record RiderInput(Ref<EntityStore> rider, double lookX, double lookZ) {
     static RiderInput read(ComponentAccessor<EntityStore> store, Ref<EntityStore> cart) {
         var seats = store.getComponent(cart, MountedByComponent.getComponentType());
@@ -26,13 +26,5 @@ record RiderInput(Ref<EntityStore> rider, double lookX, double lookZ) {
             if (Double.isFinite(yaw)) return new RiderInput(rider, -Math.sin(yaw), -Math.cos(yaw));
         }
         return null;
-    }
-
-    /** Relative to travel: -1 left, 0 straight, +1 right. Looking back alone never turns. */
-    int turn(int dx, int dz) {
-        double lateral = dx * lookZ - dz * lookX;
-        double threshold = 0.5 * Math.hypot(dx, dz); // sin(30 degrees)
-        if (Math.abs(lateral) < threshold) return 0;
-        return (int) Math.signum(lateral);
     }
 }

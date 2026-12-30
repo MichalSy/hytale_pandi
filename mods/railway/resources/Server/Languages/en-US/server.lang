@@ -4,3 +4,7 @@ items.Pandi_Rail_Switch.name = Pandi's T-Junction
 items.Pandi_Rail_Switch.description = Rotate to line up the three exits. The driver chooses the route.
 items.Pandi_Rail_Buffer.name = Pandi's Buffer Stop
 items.Pandi_Rail_Buffer.description = Face the open end towards the approaching train.
+railway.controls.forward = Minecart forward
+railway.controls.back = Brake and reverse minecart
+railway.controls.left = Turn left at switch
+railway.controls.right = Turn right at switch

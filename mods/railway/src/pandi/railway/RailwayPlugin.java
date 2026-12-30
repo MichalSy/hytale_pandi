@@ -12,6 +12,7 @@ import com.hypixel.hytale.component.system.RefChangeSystem;
 import com.hypixel.hytale.component.system.tick.TickingSystem;
 import com.hypixel.hytale.protocol.MovementControllerType;
 import com.hypixel.hytale.server.core.modules.entity.component.TransformComponent;
+import com.hypixel.hytale.server.core.event.events.player.PlayerInputActionEvent;
 import com.hypixel.hytale.server.core.plugin.JavaPlugin;
 import com.hypixel.hytale.server.core.plugin.JavaPluginInit;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
@@ -26,10 +27,32 @@ public final class RailwayPlugin extends JavaPlugin {
     @Override protected void setup() {
         var registry = getEntityStoreRegistry();
         var fleets = registry.registerResource(Fleet.class, Fleet::new);
+        registry.registerSystem(new CartInteraction());
         registry.registerSystem(new SeatSystem());
         registry.registerSystem(new DriveSystem(fleets));
+        for (Controls.Key key : Controls.Key.values()) {
+            String id = "Pandi_Rail_" + key.name();
+            registerInputAction(PlayerInputActionEvent.Started.class, id, event ->
+                    input(event, fleets, key, true));
+            registerInputAction(PlayerInputActionEvent.Completed.class, id, event ->
+                    input(event, fleets, key, false));
+            registerInputAction(PlayerInputActionEvent.Canceled.class, id, event ->
+                    input(event, fleets, key, false));
+        }
         getCommandRegistry().registerCommand(new TrainCommand((rider, action) ->
                 rider.getStore().getResource(fleets).control(rider, action)));
+    }
+
+    private static void input(PlayerInputActionEvent event, ResourceType<EntityStore, Fleet> fleets,
+                              Controls.Key key, boolean pressed) {
+        var rider = event.getPlayerRef();
+        if (!rider.isValid()) return;
+        var store = rider.getStore();
+        var seat = store.getComponent(rider, MountedComponent.getComponentType());
+        if (seat == null || seat.getMountedToEntity() == null) return;
+        var cart = seat.getMountedToEntity();
+        if (!cart.isValid() || store.getComponent(cart, MinecartComponent.getComponentType()) == null) return;
+        store.getResource(fleets).input(rider,key,pressed);
     }
 
     // Passenger mode retains the native attachment, view and dismount control.

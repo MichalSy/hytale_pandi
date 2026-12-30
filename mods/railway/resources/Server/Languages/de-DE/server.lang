@@ -4,3 +4,7 @@ items.Pandi_Rail_Switch.name = Pandis T-Weiche
 items.Pandi_Rail_Switch.description = Die drei Ausgänge durch Drehen ausrichten. Der Fahrer wählt den Weg.
 items.Pandi_Rail_Buffer.name = Pandis Prellbock
 items.Pandi_Rail_Buffer.description = Das offene Ende zum ankommenden Zug ausrichten.
+railway.controls.forward = Lore vorwärts
+railway.controls.back = Lore bremsen und rückwärts fahren
+railway.controls.left = Weiche links
+railway.controls.right = Weiche rechts

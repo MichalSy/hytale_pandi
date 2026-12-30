@@ -110,7 +110,31 @@ def check_switch():
 
 
 def check_ramp_joints():
-    # Even transparent parts of the web quads must end at the block edge.
+    # Masked side quads can leave rectangular outlines on selection. Keep
+    # every part of the ramp solid and inside the slope's true silhouette.
+    nodes = json.loads((TILES / 'Rail_Slope.blockymodel').read_text())['nodes']
+    profiles = {-9: [], 9: []}
+    for node in nodes:
+        shape = node['shape']
+        assert shape['type'] == 'box', 'Transparent side planes on the ramp'
+        x,y,z = xyz(node['position'])
+        if not node['name'].startswith('Inclined head'):
+            continue
+        assert abs(z) < EPS
+        normal = basis(node['orientation'])[1]
+        assert abs(normal[1]-2**-.5) < EPS and abs(normal[2]-normal[1]) < EPS
+        w,h,d = (shape['settings']['size'][key]*shape['stretch'][key] for key in 'xyz')
+        assert abs(w-3) < EPS and abs((h+d)*2**-.5-32) < EPS, 'Ramp overhang or gap'
+        profiles[x].append((y+z+h*2**-.5, y+z-h*2**-.5))
+    for sections in profiles.values():
+        assert sections, 'Missing steel profile'
+        sections.sort(reverse=True)
+        assert abs(sections[0][0]-21.6) < EPS, 'Running height must match straight track'
+        assert sections[0][0]-sections[0][1] <= .06, 'Upper bevel exceeds 0.03 units'
+        assert abs(sections[-1][1]-(21.6-2.6*2**.5)) < EPS
+        for (_, end), (start, _) in itertools.pairwise(sections):
+            assert abs(end-start) < EPS, 'Gap or overlap between steel sections'
+
     # Compare both ends with level track and with the next ramp.
     def surfaces(name, y=0, z=0):
         nodes = json.loads((TILES / (name+'.blockymodel')).read_text())['nodes']
@@ -130,7 +154,10 @@ def check_shared_sheet():
     for item in (server / 'Item/Items').glob('Pandi_Rail_*.json'):
         block = json.loads(item.read_text())['BlockType']
         assert block['CustomModelTexture'][0]['Texture'] == texture
-    assert json.loads((server / 'Models/Pandi_Rail_Stop.json').read_text())['Texture'] == 'Items/PandiRailway/Stop.png'
+    for name in ('Stop', 'Coupler'):
+        model = json.loads((server / f'Models/Pandi_Rail_{name}.json').read_text())
+        assert model['Model'] == f'Items/PandiRailway/{name}.blockymodel'
+        assert model['Texture'] == 'Items/PandiRailway/Stop.png'
     rail = json.loads((TILES / 'Rail.blockymodel').read_text())['nodes']
     assert len(rail) == 11
     crowns = [n for n in rail if n['name'].startswith('Head')]
@@ -140,16 +167,17 @@ def check_shared_sheet():
 
 
 if __name__ == '__main__':
-    models = [*TILES.glob('*.blockymodel'), *CUSTOM.glob('*.blockymodel'),
-              COMMON / 'Items/PandiRailway/Stop.blockymodel']
+    models = [*TILES.glob('*.blockymodel'), *CUSTOM.glob('*.blockymodel')]
     dimensions = check_shared_sheet()
     for model in models:
-        if model.name == 'Stop.blockymodel':
-            stop_dimensions = struct.unpack('>II',model.with_suffix('.png').read_bytes()[16:24])
-            assert stop_dimensions == (128,128)
-            check(model, stop_dimensions)
-        else:
-            check(model, dimensions)
+        check(model, dimensions)
+    items = COMMON / 'Items/PandiRailway'
+    stop_dimensions = struct.unpack('>II',(items / 'Stop.png').read_bytes()[16:24])
+    assert stop_dimensions == (128,128)
+    for name in ('Stop', 'Coupler'):
+        model = items / (name+'.blockymodel')
+        check(model, stop_dimensions)
+        models.append(model)
     check_switch()
     check_ramp_joints()
     for src, dst in [('Slope','Rail_Slope'),('Switch','Rail_T')]:

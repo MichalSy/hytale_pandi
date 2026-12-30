@@ -13,7 +13,12 @@ import java.util.function.BiFunction;
 
 final class TrainCommand extends AbstractPlayerCommand {
     private static final String HELP = """
-            /zug start fährt los, /zug stopp hält an.
+            W beschleunigt. S bremst und fährt dann rückwärts.
+            Zum Ausrollen W oder S loslassen.
+            Beim Auffahren auf eine stehende Lore hält der Zug und kuppelt an.
+            Zum Weiterfahren W oder S erneut drücken.
+            A oder D an der Weiche halten, um abzubiegen.
+            /zug start fährt automatisch, /zug stopp hält an.
             /zug zurück wechselt die Fahrtrichtung.
             Mit /zug links, /zug rechts oder /zug geradeaus wählst du den Weg an der nächsten Weiche.""";
 
