@@ -6,11 +6,11 @@ Eigenständige Mods für Hytale Release 0.8.3. Jedes Thema hat einen eigenen Ord
 
 ![Gerade, Kurven, Kreuzung, Steigung, T-Weiche und Prellbock aus Blender](mods/railway/art/Railway.png)
 
-[Anleitung und Quellcode](mods/railway) · [Blender-Modell](mods/railway/art/Railway.blend)
+[Anleitung und Quellcode](mods/railway) · [Blender-Modell](mods/railway/art/Railway.blend) · [Loren in Bewegung (Blender)](mods/railway/art/Cart.mp4)
 
 Die Mod verleiht auch bereits verlegten Gleisen Holzschwellen, Stahlprofile und Messingbeschläge. Gerade, Links- und Rechtskurven, Kreuzungen, Steigungen und Weichen haben dieselbe Spurweite.
 
-Steige mit **F** ein, halte **W** zum Beschleunigen und lass zum Ausrollen los. **S** bremst und fährt bei längerem Halten rückwärts. Halte an der Weiche **A** für links oder **D** für rechts. Am Gleisende hält der Zug. Beim Auffahren auf eine stehende Lore hält er an und kuppelt sie automatisch an. Drücke **W** oder **S** erneut, um gemeinsam weiterzufahren. Die neuen Schienenteile findest du an der Werkbank unter **Tüfteln**.
+Steige mit **F** ein. Schau entlang der Strecke in die gewünschte Fahrtrichtung, halte **W** zum Beschleunigen und lass zum Ausrollen los. **S** bremst und fährt bei längerem Halten rückwärts. Halte an der Weiche **A** für links oder **D** für rechts. Am Gleisende hält der Zug. Beim Auffahren auf eine stehende Lore hält er an und kuppelt sie automatisch an. Drücke **W** oder **S** erneut, um gemeinsam weiterzufahren. Die neuen Schienenteile findest du an der Werkbank unter **Tüfteln**.
 
 ## Pandi's Playground Mod
 
@@ -53,7 +53,10 @@ Aus dem Projektordner mit Python 3 bauen und optional lokal installieren. Für a
 python3 build.py playground
 python3 build.py playground --install
 python3 build.py railway --test --install
+python3 build.py railway --test --headless
 ```
+
+Für Railway schließt `--headless` die Tests von `--test` ein. Die Sitz- und Kupplungstests starten jeweils einen lokalen Offline-Server in einer eigenen temporären Welt. Die Protokolle liegen unter `dist/railway/tests/seat.log` und `dist/railway/tests/coupling.log`. Das Test-Plugin bleibt außerhalb der fertigen Mod.
 
 Die fertigen Dateien liegen in `dist/`. Für Railway sind ein JDK 25 und der lokal installierte Hytale-Server 0.8.3 erforderlich. Die Grafik ist enthalten. Nur zum erneuten Erzeugen des Modells und der Texturen wird Pillow für `python3 tools/trampoline.py` und `python3 tools/sparks.py` benötigt.
 

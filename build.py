@@ -16,9 +16,16 @@ default_home = Path.home() / '.var/app/com.hypixel.HytaleLauncher/data/Hytale'
 parser = argparse.ArgumentParser()
 parser.add_argument('mod', choices=sorted(p.name for p in mods.iterdir() if p.is_dir()))
 parser.add_argument('--test', action='store_true', help='Run plugin tests before packaging')
+parser.add_argument('--headless', action='store_true', help='Also run Railway tests on local servers (implies --test)')
 parser.add_argument('--install', action='store_true')
 args = parser.parse_args()
+if args.headless:
+    if args.mod != 'railway':
+        parser.error('--headless is only available for railway')
+    args.test = True
 home = Path(os.environ.get('HYTALE_HOME', default_home))
+game = home.resolve() / 'install/release/package/game/latest'
+server = game / 'Server/HytaleServer.jar'
 project = mods / args.mod
 plugin = (project / 'src').is_dir()
 source = project / 'resources' if plugin else project
@@ -29,7 +36,6 @@ output.parent.mkdir(exist_ok=True)
 
 
 def compile_plugin(classes):
-    server = home / 'install/release/package/game/latest/Server/HytaleServer.jar'
     if not server.is_file():
         parser.error('Set HYTALE_HOME to your installation with the release server')
     compiler = [os.environ.get('JAVAC', 'javac'), '--release', '25']
@@ -63,6 +69,57 @@ def compile_plugin(classes):
             subprocess.run([sys.executable, geometry], check=True)
 
 
+def test_railway_servers(package, tests):
+    assets = game / 'Assets.zip'
+    if not assets.is_file():
+        parser.error(f'Missing Hytale assets at {assets}')
+    if not (tests / 'smoke/Smoke.class').is_file():
+        parser.error('Missing Railway test plugin in mods/railway/test/smoke')
+    harness = package.parent / 'Smoke.jar'
+    with zipfile.ZipFile(harness, 'w', compression=zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr('manifest.json', json.dumps({
+            'Group': 'Sim', 'Name': 'Smoke', 'Version': '1.0.0',
+            'ServerVersion': '=0.8.3', 'Main': 'smoke.Smoke',
+        }))
+        for cls in sorted((tests / 'smoke').rglob('*.class')):
+            archive.write(cls, cls.relative_to(tests))
+
+    logs = output.parent / 'railway/tests'
+    logs.mkdir(parents=True, exist_ok=True)
+    command = ['java', '-Xmx4G', '-jar', server, '--assets', assets, '--bind', '127.0.0.1:0',
+               '--auth-mode', 'offline', '--disable-sentry', '--boot-command', 'trainsmoke']
+    failed = False
+    for case in ('seat', 'coupling'):
+        # Each server gets its own world inside the temporary build directory.
+        world = package.parent / case
+        (world / 'mods').mkdir(parents=True)
+        for jar in (package, harness):
+            shutil.copyfile(jar, world / 'mods' / jar.name)
+        log = logs / f'{case}.log'
+        print(f'Railway {case} running ({log})', flush=True)
+        try:
+            with log.open('wb') as stream:
+                result = subprocess.run(command, cwd=world, env=dict(os.environ, CASE=case, TWO='1'),
+                                        stdin=subprocess.DEVNULL, stdout=stream, stderr=subprocess.STDOUT,
+                                        timeout=120)
+        except subprocess.TimeoutExpired:
+            status = 'timeout after 120 seconds'
+        else:
+            text = log.read_text(encoding='utf-8', errors='replace')
+            if result.returncode:
+                status = f'server exited with code {result.returncode}'
+            elif 'SMOKE PASS' not in text:
+                status = 'missing SMOKE PASS'
+            elif 'Shutdown completed' not in text:
+                status = 'incomplete server shutdown'
+            else:
+                status = 'PASS'
+        print(f'Railway {case} {status}', flush=True)
+        failed |= status != 'PASS'
+    if failed:
+        raise SystemExit(1)
+
+
 with tempfile.TemporaryDirectory(dir=output.parent) as work:
     package = Path(work) / output.name
     classes = Path(work) / 'classes'
@@ -82,6 +139,8 @@ with tempfile.TemporaryDirectory(dir=output.parent) as work:
                     if min(width, height) < 32 or width % 32 or height % 32:
                         raise ValueError(f'{path}: Hytale requires particle sizes in multiples of 32')
                 archive.write(path, path.relative_to(source))
+    if args.headless:
+        test_railway_servers(package, Path(work) / 'tests')
     package.replace(output)
 print(output)
 if args.install:

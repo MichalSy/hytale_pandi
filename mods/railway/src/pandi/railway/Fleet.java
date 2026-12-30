@@ -20,7 +20,7 @@ final class Fleet implements Resource<EntityStore> {
         controls.computeIfAbsent(rider,_ -> new Controls()).set(key,pressed);
     }
 
-    private final Couplers couplers = new Couplers();
+    private final CartWheels wheels = new CartWheels();
     private final Set<Ref<EntityStore>> known = new HashSet<>();
     private final BufferStops buffers = new BufferStops();
     private final List<Run> runs = new ArrayList<>();
@@ -128,7 +128,7 @@ final class Fleet implements Resource<EntityStore> {
 
         @Override public double contact(Cell from, Cell cell) {
             if (dock == null || !dock.cells.getLast().equals(cell)) {
-                dock = findDock(cell);
+                dock = findDock(cell,from.towards(cell));
                 if (dock == null) return Double.NaN;
             }
             var transform = carts.get(dock.cars.getLast());
@@ -138,14 +138,15 @@ final class Fleet implements Resource<EntityStore> {
                 Dir facing = Dir.nearest(-Math.sin(yaw),-Math.cos(yaw));
                 if (approach != facing && approach != facing.back()) return Double.NaN;
             }
-            // A driver may have stopped between two rail centres. Approach the
-            // actual coupler instead of snapping the waiting cars to the grid.
+            if (dock.group != null && dock.cars.size() > 1)
+                return dock.group.train.endOffset(dock.cars.getLast().equals(dock.group.cars.getFirst()));
+            // A driver may have stopped between two rail centres.
             var p = transform.getPosition();
             double offset = (cell.x()+.5-p.x())*approach.x + (cell.z()+.5-p.z())*approach.z;
             return Math.clamp(offset,-.499999,.499999);
         }
 
-        private Dock findDock(Cell cell) {
+        private Dock findDock(Cell cell, Dir approach) {
             var single = parked.get(cell);
             if (single != null) return new Dock(null,List.of(cell),List.of(single));
             for (var other : runs) {
@@ -154,7 +155,8 @@ final class Fleet implements Resource<EntityStore> {
                 var cells = other.train.cells();
                 if (!cells.getFirst().equals(cell) && !cells.getLast().equals(cell)) continue;
                 if (!other.train.intact(map)) return null;
-                if (cells.getLast().equals(cell)) return new Dock(other,cells,other.cars);
+                if (cells.getLast().equals(cell) && (cells.size()>1 || !other.train.approachesFront(approach)))
+                    return new Dock(other,cells,other.cars);
                 return new Dock(other,cells.reversed(),other.cars.reversed());
             }
             return null;
@@ -163,7 +165,7 @@ final class Fleet implements Resource<EntityStore> {
         void couple() {
             if (dock.group == null) parked.remove(dock.cells.getLast());
             else runs.remove(dock.group);
-            run.train.attach(dock.cells);
+            run.train.attach(dock.cells,dock.cars.size(),map);
             run.cars.addAll(0,dock.cars);
             var keys = controls.get(run.driver);
             if (keys != null) keys.releasePedals();
@@ -174,6 +176,7 @@ final class Fleet implements Resource<EntityStore> {
         var riders = new LinkedHashMap<Ref<EntityStore>, RiderInput>();
         var players = new HashMap<Ref<EntityStore>, RiderInput>();
         for (var ref : carts.keySet()) {
+            wheels.setup(store,ref);
             var input = RiderInput.read(store, ref);
             if (input == null) continue;
             riders.put(ref, input);
@@ -185,25 +188,31 @@ final class Fleet implements Resource<EntityStore> {
         if (changed) {
             known.clear();
             known.addAll(carts.keySet());
+            wheels.retain(known);
         }
         // Keep existing formations when riders get off. Re-evaluate newly placed pairs.
         runs.removeIf(run -> !known.containsAll(run.cars) ||
             (changed && run.driver == null && !run.departed));
         if (riders.isEmpty() && !changed && runs.isEmpty()) {
             buffers.update(store);
-            couplers.update(store);
             return;
         }
         var map = new WorldTrack(store.getExternalData().getWorld().getChunkStore());
         var parked = new HashMap<Cell, Ref<EntityStore>>();
+        var onGrade = new HashMap<Cell, Ref<EntityStore>>();
         var coupled = new HashSet<Ref<EntityStore>>();
         for (var run : runs) coupled.addAll(run.cars);
         for (var entry : carts.entrySet()) {
             if (coupled.contains(entry.getKey())) continue;
             Cell cell = map.locate(entry.getValue().getPosition());
-            if (cell != null) parked.putIfAbsent(cell, entry.getKey());
+            if (cell == null) continue;
+            var first = parked.putIfAbsent(cell, entry.getKey());
+            // A saved train can have two centres on the same 1.414-block rail.
+            if (first != null && map.at(cell).uphill()!=null
+                    && carts.get(first).getPosition().distance(entry.getValue().getPosition())>.9)
+                onGrade.putIfAbsent(cell,entry.getKey());
         }
-        // A newly parked pair already has a visible link before anyone boards.
+        // Recreate parked formations before anyone boards.
         var candidates = new LinkedHashSet<>(riders.keySet());
         if (changed) candidates.addAll(parked.values());
         for (var ref : candidates) {
@@ -211,7 +220,7 @@ final class Fleet implements Resource<EntityStore> {
             RiderInput input = riders.get(ref);
             var transform = carts.get(ref);
             Cell here = map.locate(transform.getPosition());
-            if (here == null || !ref.equals(parked.get(here))) {
+            if (here == null || (!ref.equals(parked.get(here)) && !ref.equals(onGrade.get(here)))) {
                 if (input != null && notified.add(input.rider()))
                     tell(store,input.rider(),"Stelle den Wagen auf eine freie Schiene.");
                 continue;
@@ -220,11 +229,31 @@ final class Fleet implements Resource<EntityStore> {
             Dir direction = input == null ? launchDirection(here,map,-Math.sin(yaw),-Math.cos(yaw))
                 : launchDirection(here,map,input.lookX(),input.lookZ());
             List<Cell> cells = couple(here,direction,map,parked.keySet());
-            if (input == null && cells.size()==1) continue;
+            if (input == null && cells.size()==1 && !onGrade.containsKey(here)) continue;
             List<Ref<EntityStore>> cars = new ArrayList<>();
-            for (Cell cell : cells) cars.add(parked.remove(cell));
+            for (int i=0;i<cells.size();i++) {
+                Cell cell = cells.get(i);
+                var first = parked.remove(cell);
+                var second = onGrade.remove(cell);
+                if (second != null) {
+                    Dir travel = i>0 ? cell.towards(cells.get(i-1)) :
+                            cells.size()>1 ? cells.get(1).towards(cell) : direction;
+                    var a = carts.get(first).getPosition();
+                    var b = carts.get(second).getPosition();
+                    boolean inFront = (a.x()-b.x())*travel.x + (a.z()-b.z())*travel.z > 0;
+                    cars.add(inFront ? first : second);
+                    cars.add(inFront ? second : first);
+                } else cars.add(first);
+            }
             coupled.addAll(cars);
-            var train = new Train(cells,direction);
+            double offset = 0;
+            if (cars.size()>cells.size()) {
+                var lead = carts.get(cars.getFirst()).getPosition();
+                var cell = cells.getFirst();
+                var axis = cells.size()>1 ? cells.get(1).towards(cell) : direction;
+                offset = (cell.x()+.5-lead.x())*axis.x+(cell.z()+.5-lead.z())*axis.z;
+            }
+            var train = new Train(cells,direction,map,cars.size(),offset);
             runs.add(new Run(train,cars,input==null ? null : input.rider()));
         }
 
@@ -250,6 +279,14 @@ final class Fleet implements Resource<EntityStore> {
             var before = train.state();
             Controls keys = controls.get(run.driver);
             int turn = keys == null ? 0 : keys.turn();
+            if (input != null && keys != null && keys.takeStart() && train.speed() == 0) {
+                for (int i=0; i<run.cars.size(); i++) {
+                    if (riders.get(run.cars.get(i)) == input) {
+                        train.face(i,map,input.lookX(),input.lookZ());
+                        break;
+                    }
+                }
+            }
             if (train.throttle(keys == null ? 0 : keys.pedal(),dt))
                 Collections.reverse(run.cars);
             // Reserve both sides of moving trains' edges, excluding this train's
@@ -278,13 +315,11 @@ final class Fleet implements Resource<EntityStore> {
             }
             if (state == Train.State.BROKEN) continue;
             if (input != null) buffers.approach(map, train.front(), train.heading());
-            Train.Pose previous = null;
             for (int i = 0; i < run.cars.size(); i++) {
                 var car = run.cars.get(i);
                 var pose = train.pose(i, map);
-                if (previous != null) couplers.link(store,run.cars.get(i-1),car,previous,pose);
-                previous = pose;
                 var transform = carts.get(car);
+                wheels.roll(store,car,transform,pose,train.backing());
                 transform.getPosition().set(pose.x(), pose.y(), pose.z());
                 // Keep the cart and the camera facing the same way when backing up.
                 double pitch = train.backing() ? -pose.pitch() : pose.pitch();
@@ -297,7 +332,6 @@ final class Fleet implements Resource<EntityStore> {
             }
         }
         buffers.update(store);
-        couplers.update(store);
     }
 
     static Dir launchDirection(Cell cell, Track.Map map, double x, double z) {

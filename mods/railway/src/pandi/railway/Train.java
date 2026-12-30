@@ -1,6 +1,7 @@
 package pandi.railway;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Set;
@@ -21,7 +22,7 @@ final class Train {
     interface Clearance {
         boolean clear(Pose from, Pose to);
 
-        // Signed distance from the cell centre where both couplers meet.
+        // Signed fraction of a tile between the parked end and its cell centre.
         default double contact(Cell from, Cell occupied) { return Double.NaN; }
     }
 
@@ -32,8 +33,10 @@ final class Train {
     private static final double BRAKING = 6;
     private static final double EPS = 1e-8;
     private final List<Cell> path;
-    // Integer coordinates are tile centres. Each follower occupies the same
-    // point of the previous tile, just like placing carts on consecutive rails.
+    // Distances from the leading edge along the train. A grade is sqrt(2)
+    // blocks long. Count a tight turn by its inside clearance to keep the
+    // corners of two 23.4-unit rims apart when they meet at right angles.
+    private double[] edges;
     private int count;
     private double position;
     private Dir heading;
@@ -43,18 +46,48 @@ final class Train {
     private Integer choice;
     private State state = State.PAUSED;
 
-    Train(List<Cell> cells, Dir direction) {
+    Train(List<Cell> cells, Dir direction, Track.Map map) {
+        this(cells,direction,map,cells.size(),0);
+    }
+
+    Train(List<Cell> cells, Dir direction, Track.Map map, int cars, double frontOffset) {
         path = new ArrayList<>(cells);
-        count = cells.size();
-        heading = count > 1 ? cells.get(1).towards(cells.getFirst()) : direction;
+        count = cars;
+        measure(map);
+        position = edges[1]*(.5+frontOffset);
+        heading = cells.size() > 1 ? cells.get(1).towards(cells.getFirst()) : direction;
+    }
+
+    private void measure(Track.Map map) {
+        edges = new double[path.size()+1];
+        for (int i=0;i<path.size();i++)
+            edges[i+1] = edges[i] + (bend(i) ? .5 : map.at(path.get(i)).uphill()==null ? 1 : Math.sqrt(2));
+    }
+
+    private int index(double distance) {
+        int i = Arrays.binarySearch(edges,distance);
+        if (i<0) i = -i-2;
+        return Math.clamp(i,0,path.size()-1);
+    }
+
+    private double fraction(double distance, int i) {
+        return (distance-edges[i])/(edges[i+1]-edges[i])-.5;
     }
 
     State state() { return state; }
     Dir heading() { return heading; }
-    Cell front() { return path.get((int)Math.round(position)); }
+    Cell front() { return path.get(index(position)); }
     List<Cell> cells() {
-        int first = (int)Math.round(position);
-        return path.subList(first,first+count);
+        return path.subList(index(position),index(position+count-1)+1);
+    }
+    double endOffset(boolean first) {
+        double end = first ? position : position+count-1;
+        return fraction(end,index(end)) * (first ? -1 : 1);
+    }
+    // At most two carts fit on the same ramp. Identify the exposed end
+    // from the approach direction if both occupy this single cell.
+    boolean approachesFront(Dir approach) {
+        return approach == heading.back();
     }
     void reserve(Set<Cell> cells) { cells.addAll(state == State.RUNNING ? path : cells()); }
     void choose(int turn) { choice = turn; }
@@ -64,16 +97,24 @@ final class Train {
     boolean backing() { return reverseGear; }
     double speed() { return speed; }
 
-    // At contact, the original lead car is one rail behind the parked end.
-    // Keep the fractional position and the existing driver's forward direction.
-    void attach(List<Cell> ahead) {
-        if (state != State.COUPLED || ahead.isEmpty()) throw new IllegalStateException();
-        if (path.getFirst().equals(ahead.getLast())) {
-            path.removeFirst();
-            position--;
-        }
-        path.addAll(0,ahead);
-        count += ahead.size();
+    // At a standing start, W follows the view from the driver's actual seat.
+    // Keep the old axis if the driver is looking directly across the tracks.
+    void face(int seat, Track.Map map, double x, double z) {
+        if (speed > 0) return;
+        double yaw = pose(seat,map).yaw();
+        double dot = -Math.sin(yaw)*x-Math.cos(yaw)*z;
+        if (Math.abs(dot) > .2) reverseGear = dot < 0;
+    }
+
+    void attach(List<Cell> ahead, int addedCars, Track.Map map) {
+        // The contacted tile is already at the front of the route. Two carts
+        // can share a sloping tile, so car counts need not equal tile counts.
+        if (state != State.COUPLED || !path.getFirst().equals(ahead.getLast()))
+            throw new IllegalStateException();
+        path.addAll(0,ahead.subList(0,ahead.size()-1));
+        measure(map);
+        position += edges[ahead.size()-1]-addedCars;
+        count += addedCars;
         heading = path.get(1).towards(path.getFirst());
         choice = null;
         stop();
@@ -81,7 +122,11 @@ final class Train {
 
     void reverse() {
         Collections.reverse(path);
-        position = path.size()-count-position;
+        double total = edges[path.size()];
+        position = total-(position+count-1);
+        double[] reversed = new double[edges.length];
+        for (int i=0;i<edges.length;i++) reversed[i]=total-edges[path.size()-i];
+        edges = reversed;
         heading = path.size()>1 ? path.get(1).towards(path.getFirst()) : heading.back();
         choice = null;
         reverseGear = !reverseGear;
@@ -143,12 +188,13 @@ final class Train {
             && path.get(i+1).towards(path.get(i)) != path.get(i).towards(path.get(i-1));
     }
 
-    private void trim() {
-        while (position >= 1.5-EPS) {
-            path.removeFirst();
-            position--;
+    private void trim(Track.Map map) {
+        // Keep one spare rail behind the last wagon to preserve curve tangents.
+        int needed = index(position+count-1)+2;
+        if (path.size()>needed) {
+            path.subList(needed,path.size()).clear();
+            measure(map);
         }
-        while (path.size()-count-position >= 1.5-EPS) path.removeLast();
     }
 
     State tick(double dt, Track.Map map, int turn, Set<Cell> occupied) {
@@ -163,58 +209,64 @@ final class Train {
         double remaining = speed*dt;
         while (remaining > EPS) {
             Dir previous = heading;
+            double oldPosition = position;
             boolean extended = false, junction = false;
             double limit = 0;
             State stopAtLimit = null;
-            // Pick an exit on entry to the tile. The entire train follows
-            // the same arc after the steering key has been released.
-            if (position > .5+EPS && occupied.contains(path.getFirst())) {
-                // After a reversal the last traversed rail is already in our
-                // route. Someone may have parked on it since we left it.
-                limit = 1 + clearance.contact(path.get(1),path.getFirst());
-                if (!Double.isFinite(limit)) return halt(State.BLOCKED);
-                stopAtLimit = State.COUPLED;
-            } else if (position <= .5+EPS) {
+            // A reversal can put an already planned route cell in front of us.
+            // Recheck its occupancy even when no new cell needs to be added.
+            boolean contact = path.size()>1 && occupied.contains(path.getFirst());
+            if (!contact && position <= edges[1]+EPS) {
                 Cell tip = path.getFirst();
                 var exits = map.exits(tip);
                 exits.remove(heading.back());
                 if (exits.isEmpty()) {
                     stopAtLimit = State.END;
+                    limit = edges[1]/2;
                 } else {
                     Dir preferred = heading.turn(choice == null ? steering : choice);
                     Dir direction = exits.contains(preferred) ? preferred :
                             exits.contains(heading) ? heading : exits.getFirst();
                     Cell candidate = map.neighbor(tip,direction);
                     if (path.contains(candidate)) return halt(State.BLOCKED);
-                    if (occupied.contains(candidate)) {
-                        limit = clearance.contact(tip,candidate);
-                        if (!Double.isFinite(limit)) return halt(State.BLOCKED);
-                        stopAtLimit = State.COUPLED;
-                    } else {
-                        junction = exits.size()>1;
-                        extended = true;
-                        path.addFirst(candidate);
-                        position++;
-                        heading = direction;
-                    }
+                    contact = occupied.contains(candidate);
+                    if (contact && !Double.isFinite(clearance.contact(tip,candidate))) return halt(State.BLOCKED);
+                    junction = exits.size()>1;
+                    extended = true;
+                    double fromEntry = position-edges[1];
+                    path.addFirst(candidate);
+                    measure(map);
+                    // A switch becomes a bend only after choosing the exit.
+                    position = edges[2]+fromEntry;
+                    heading = direction;
                 }
             }
-            if (stopAtLimit != null && position <= limit+EPS) return halt(stopAtLimit);
-            double step = Math.min(.05,remaining);
-            double target = Math.max(limit,position-step);
-            if (position>.5+EPS && target<.5) target = .5;
+            if (contact) {
+                double offset = clearance.contact(path.get(1),path.getFirst());
+                if (!Double.isFinite(offset)) return halt(State.BLOCKED);
+                limit = edges[1]*(.5+offset)+1;
+                stopAtLimit = State.COUPLED;
+            }
+            if (stopAtLimit != null && position <= limit+EPS) {
+                if (contact) position = limit;
+                return halt(stopAtLimit);
+            }
+            double rate = bend(index(position-EPS)) ? 2/Math.PI : 1;
+            double target = Math.max(limit,position-Math.min(.05,remaining)*rate);
+            if (position>edges[1]+EPS && target<edges[1]) target = edges[1];
             if (!clearance.clear(pose(0,map),sample(target,map))) {
                 if (extended) {
+                    position = oldPosition;
                     path.removeFirst();
-                    position--;
+                    measure(map);
                     heading = previous;
                 }
                 return halt(State.BLOCKED);
             }
             if (junction) choice = null;
-            remaining -= position-target;
+            remaining -= (position-target)/rate;
             position = target;
-            trim();
+            trim(map);
             if (stopAtLimit != null && position <= limit+EPS) return halt(stopAtLimit);
         }
         return state;
@@ -223,10 +275,10 @@ final class Train {
     Pose pose(int index, Track.Map map) { return sample(position+index,map); }
 
     private Pose sample(double t, Track.Map map) {
-        int i = (int)Math.round(t);
+        int i = index(t);
         Cell cell = path.get(i);
         Track rail = map.at(cell);
-        double offset = i-t;
+        double offset = -fraction(t,i);
         Dir incoming = i+1<path.size() ? path.get(i+1).towards(cell) : i>0 ? cell.towards(path.get(i-1)) : heading;
         double x = cell.x()+.5, y = cell.y()+rail.height(), z = cell.z()+.5;
         if (bend(i)) {

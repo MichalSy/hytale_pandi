@@ -1,6 +1,7 @@
 """Regression tests for the exported models. Units are 1/32 of a tile."""
 import itertools
 import json
+import math
 import struct
 from pathlib import Path
 
@@ -8,6 +9,8 @@ COMMON = Path(__file__).resolve().parents[1] / 'resources/Common'
 TILES = COMMON / 'Blocks/Tinkering/Rails'
 CUSTOM = COMMON / 'Blocks/PandiRailway'
 EPS = 0.0002
+WHEELS = {'WheelFL': (-9, 6.4, -6), 'WheelFR': (9, 6.4, -6),
+          'WheelRL': (-9, 6.4, 6), 'WheelRR': (9, 6.4, 6)}
 
 
 def dot(a, b):
@@ -77,8 +80,7 @@ def check_uv(node, width, height):
             assert size[axis] > 0 and 0 < offset < offset + size[axis] < limit, (node['name'],face)
 
 
-def check(path, dimensions):
-    nodes = json.loads(path.read_text())['nodes']
+def check_faces(path, nodes, dimensions):
     # Keep exports inside the size of the tested client models.
     assert 0 < len(nodes) <= 128, f'{path.name}: check node count in the release client'
     groups = {}
@@ -90,6 +92,10 @@ def check(path, dimensions):
     for group in groups.values():
         for a,b in itertools.combinations(group, 2):
             assert not coincident(a,b), f'{path.name}: overlapping faces {a[3]} and {b[3]}'
+
+
+def check(path, dimensions):
+    check_faces(path, json.loads(path.read_text())['nodes'], dimensions)
 
 
 def check_switch():
@@ -154,16 +160,111 @@ def check_shared_sheet():
     for item in (server / 'Item/Items').glob('Pandi_Rail_*.json'):
         block = json.loads(item.read_text())['BlockType']
         assert block['CustomModelTexture'][0]['Texture'] == texture
-    for name in ('Stop', 'Coupler'):
-        model = json.loads((server / f'Models/Pandi_Rail_{name}.json').read_text())
-        assert model['Model'] == f'Items/PandiRailway/{name}.blockymodel'
-        assert model['Texture'] == 'Items/PandiRailway/Stop.png'
+    model = json.loads((server / 'Models/Pandi_Rail_Stop.json').read_text())
+    assert model['Model'] == 'Items/PandiRailway/Stop.blockymodel'
+    assert model['Texture'] == 'Items/PandiRailway/Stop.png'
     rail = json.loads((TILES / 'Rail.blockymodel').read_text())['nodes']
     assert len(rail) == 11
     crowns = [n for n in rail if n['name'].startswith('Head')]
     assert len(crowns) == 2
     assert crowns[0]['shape']['textureLayout'] == crowns[1]['shape']['textureLayout']
     return struct.unpack('>II',(COMMON / texture).read_bytes()[16:24])
+
+
+def check_wheel_poses(folder):
+    # CartWheels selects a fixed angle by distance. A pose must never advance on its own.
+    steps = 24
+    files = [folder / f'PandiWheel{i}.blockyanim' for i in range(steps)]
+    assert set(files) == set(folder.glob('*.blockyanim')), 'Expected wheel poses 0 through 23'
+    for index, file in enumerate(files):
+        clip = json.loads(file.read_text())
+        assert clip['formatVersion'] == 1 and clip['duration'] > 0 and clip['holdLastKeyframe']
+        assert clip['nodeAnimations'].keys() == WHEELS.keys(), f'{file.name}: wrong wheel targets'
+        # Forward is -Z. A no-slip wheel turns about -X, one revolution per pi/4 blocks.
+        half = -math.pi * index / steps
+        expected = (math.sin(half), 0, 0, math.cos(half))
+        for name, channels in clip['nodeAnimations'].items():
+            assert not any(v for k, v in channels.items() if k != 'orientation'), (file.name, name)
+            keys = channels['orientation']
+            assert [key['time'] for key in keys] == [0, clip['duration']], (file.name, name)
+            for key in keys:
+                q = key['delta']
+                actual = (*xyz(q), q['w'])
+                assert min(math.dist(actual, expected), math.dist(actual, [-v for v in expected])) < EPS, \
+                    f'{file.name}: {name} must hold {15*index} degrees about -X'
+
+
+def check_wheel(pivot):
+    name = pivot['name']
+    assert pivot['shape']['type'] == 'none', f'{name}: expected an empty axle pivot'
+    caps, treads = [], []
+    for node in pivot['children']:
+        shape = node['shape']
+        assert shape['type'] == 'quad' and shape['settings']['normal'] == '+Z' and shape['visible']
+        assert not any(xyz(shape['offset'])), f'{name}: offset wheel surface'
+        width, height = (shape['settings']['size'][a] * abs(shape['stretch'][a]) for a in 'xy')
+        x, y, z = xyz(node['position'])
+        tangent, _, normal = basis(node['orientation'])
+        if abs(normal[0]) > 1-EPS:
+            assert math.hypot(y, z) < EPS and x*normal[0] > 0, f'{name}: wheel face off centre or reversed'
+            assert abs(width-8) < EPS and abs(height-8) < EPS, f'{name}: diameter must match CartWheels'
+            caps.append(x)
+        else:
+            # The tread is a ring of quads. Each spans the axle and faces radially out.
+            assert abs(x) < EPS and abs(tangent[0]) > 1-EPS, f'{name}: skewed tread'
+            radius = math.hypot(y, z)
+            assert abs(dot((x,y,z), normal)-radius) < EPS, f'{name}: tread facing inwards'
+            assert abs(math.hypot(radius, height/2)-4) < EPS, f'{name}: tread misses wheel rim'
+            treads.append((math.atan2(y, z), width, height))
+    assert len(caps) == 2 and abs(sum(caps)) < EPS, f'{name}: expected two opposite wheel faces'
+    assert len(treads) >= 8, f'{name}: incomplete wheel rim'
+    treads.sort()
+    step = math.tau / len(treads)
+    for i, (angle, width, height) in enumerate(treads):
+        assert abs(width-(max(caps)-min(caps))) < EPS, f'{name}: tread and cap widths disagree'
+        assert abs(height-8*math.sin(step/2)) < EPS, f'{name}: wrong tread chord length'
+        assert abs(angle-treads[0][0]-i*step) < EPS, f'{name}: gap or overlap around rim'
+
+
+def check_cart(items):
+    dimensions = struct.unpack('>II', (items / 'Cart.png').read_bytes()[16:24])
+    assert dimensions == (256, 256), 'Unexpected cart texture size'
+    path = items / 'Cart.blockymodel'
+    roots = json.loads(path.read_text())['nodes']
+    targets = {}
+    ids = set()
+    surfaces = []
+
+    def visit(nodes, origin=(0, 0, 0)):
+        for node in nodes:
+            name, shape = node['name'], node['shape']
+            assert node['id'] not in ids, f'Cart: duplicate node ID on {name}'
+            ids.add(node['id'])
+            axes = basis(node['orientation'])
+            pos = tuple(a+b for a, b in zip(origin, xyz(node['position'])))
+            if shape['type'] != 'none':
+                assert shape['type'] in ('box', 'quad'), name
+                # Translate wheel surfaces into the same space as the body and axle ends.
+                surfaces.append(dict(node, position=dict(zip('xyz', pos))))
+            if name in WHEELS or name in ('Cart', 'Mount-Attachment'):
+                assert name not in targets, f'Cart: duplicate anchor or pivot {name}'
+                targets[name] = pos
+            children = node.get('children', [])
+            if children or name in WHEELS:
+                assert all(abs(axis[i]-1) < EPS for i, axis in enumerate(axes)), \
+                    f'Cart: {name} must preserve local axes'
+                visit(children, pos)
+            if name in WHEELS:
+                assert math.dist(pos, WHEELS[name]) < EPS, f'{name}: axle out of alignment at {pos}'
+                check_wheel(node)
+
+    visit(roots)
+    assert len(ids) <= 128, 'Cart: check node count in the release client'
+    check_faces(path, surfaces, dimensions)
+    assert targets.keys() == WHEELS.keys() | {'Cart', 'Mount-Attachment'}, 'Missing cart anchor or wheel'
+    for anchor in ('Cart', 'Mount-Attachment'):
+        assert math.dist(targets[anchor], (0, 24, 0)) < EPS, f'{anchor}: passenger seat off centre'
+    check_wheel_poses(items / 'Wheels')
 
 
 if __name__ == '__main__':
@@ -174,12 +275,13 @@ if __name__ == '__main__':
     items = COMMON / 'Items/PandiRailway'
     stop_dimensions = struct.unpack('>II',(items / 'Stop.png').read_bytes()[16:24])
     assert stop_dimensions == (128,128)
-    for name in ('Stop', 'Coupler'):
-        model = items / (name+'.blockymodel')
-        check(model, stop_dimensions)
-        models.append(model)
+    model = items / 'Stop.blockymodel'
+    check(model, stop_dimensions)
+    models.append(model)
+    check_cart(items)
     check_switch()
     check_ramp_joints()
     for src, dst in [('Slope','Rail_Slope'),('Switch','Rail_T')]:
         assert (CUSTOM / (src+'.blockymodel')).read_bytes() == (TILES / (dst+'.blockymodel')).read_bytes()
     print(f'UV bounds and outward faces checked for {len(models)} models on {dimensions} and {stop_dimensions} textures.')
+    print('Cart UVs, outward faces, seat anchors, four wheel pivots and 24 distance-selected wheel poses checked.')

@@ -8,7 +8,7 @@ import com.hypixel.hytale.server.core.modules.entity.component.HeadRotation;
 import com.hypixel.hytale.server.core.universe.PlayerRef;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 
-/** Head yaw chooses the initial forward end only. Steering comes from held keys. */
+/** Head yaw chooses the forward end at a standing start. Steering comes from held keys. */
 record RiderInput(Ref<EntityStore> rider, double lookX, double lookZ) {
     static RiderInput read(ComponentAccessor<EntityStore> store, Ref<EntityStore> cart) {
         var seats = store.getComponent(cart, MountedByComponent.getComponentType());
